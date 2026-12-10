@@ -1,0 +1,145 @@
+"""Drive the chapter-two sample reply through the desktop bridge."""
+
+from copy import deepcopy
+from threading import RLock, Timer
+from uuid import uuid4
+
+from .sessions import SessionStore, timestamp
+
+
+def new_reply(turn: str) -> dict:
+    return {
+        "role": "assistant", "turn": turn, "attempt": str(uuid4()),
+        "text": "", "status": "running", "actions": [],
+    }
+
+
+class Conversations:
+    def __init__(self, store: SessionStore):
+        self._store = store
+        self._lock = RLock()
+        self._active: dict[str, dict] = {}
+
+    def list_sessions(self) -> list:
+        with self._store.transaction():
+            return self._store.summaries()
+
+    def create_session(self) -> dict:
+        with self._store.transaction():
+            return self._store.create()
+
+    def get_session(self, session: str) -> dict:
+        with self._lock:
+            with self._store.transaction():
+                summary, *messages = self._store.read(session)
+            replies = {m["turn"]: m for m in messages if m["role"] == "assistant"}
+            live = self._active.get(session)
+            turns = []
+            for user in messages:
+                if user["role"] != "user":
+                    continue
+                turn = user["turn"]
+                reply = live if live and live["turn"] == turn else replies.get(turn)
+                if not reply:
+                    reply = {**new_reply(turn), "status": "failed", "error": "上次生成中断，可重试本轮。"}
+                turns.append({"user": user, "reply": deepcopy(reply)})
+            return {"summary": summary, "turns": turns}
+
+    def send(self, session: str, text: str, fail: bool) -> dict:
+        with self._lock:
+            if not text.strip():
+                raise ValueError("请输入消息。")
+            if session in self._active:
+                raise ValueError("请等待本轮回复完成。")
+            user = {"role": "user", "turn": str(uuid4()), "text": text}
+            with self._store.transaction():
+                records = self._store.read(session)
+                summary = records[0]
+                if len(records) == 1:
+                    summary["title"] = " ".join(text.split())[:32]
+                summary["updated"] = timestamp()
+                self._store.write([*records, user])
+            reply = self._start(session, user, fail)
+            return {"summary": summary, "user": user, "reply": reply}
+
+    def retry(self, session: str, turn: str) -> dict:
+        with self._lock:
+            if session in self._active:
+                raise ValueError("请等待本轮回复完成。")
+            for item in self.get_session(session)["turns"]:
+                if item["user"]["turn"] == turn and item["reply"]["status"] == "failed":
+                    return self._start(session, item["user"], False)
+            raise ValueError("该轮无法重试。")
+
+    def _start(self, session: str, user: dict, fail: bool) -> dict:
+        reply = new_reply(user["turn"])
+        reply["actions"].append({"name": "读取本轮消息", "status": "running", "result": ""})
+        self._active[session] = reply
+        self._schedule(session, reply["attempt"], user["text"], fail, 0)
+        return deepcopy(reply)
+
+    def _schedule(self, session: str, attempt: str, text: str, fail: bool, step: int) -> None:
+        timer = Timer(0.7, self._advance, args=(session, attempt, text, fail, step))
+        timer.daemon = True
+        timer.start()
+
+    def _advance(self, session: str, attempt: str, text: str, fail: bool, step: int) -> None:
+        with self._lock:
+            reply = self._active.get(session)
+            if not reply or reply["attempt"] != attempt or reply["status"] != "running":
+                return
+            actions = reply["actions"]
+            if step == 0:
+                actions[0].update(status="complete", result=" ".join(text.split())[:48])
+                actions.append({"name": "生成示例回复", "status": "running", "result": ""})
+                reply["text"] = "已收到你的交易观察。"
+            elif fail:
+                actions[-1].update(status="failed", result="模拟请求失败")
+                reply["error"] = "示例请求失败，可重试本轮。"
+                self._finish(session, reply, "failed")
+                return
+            elif step == 1:
+                reply["text"] += "消息已保存到本地会话。"
+            else:
+                reply["text"] += "你可以接着补充当时的想法。"
+                actions[-1].update(status="complete", result="已生成三段示例文本")
+                self._finish(session, reply, "complete")
+                return
+            self._schedule(session, attempt, text, fail, step + 1)
+
+    def _finish(self, session: str, reply: dict, status: str) -> None:
+        reply["status"] = status
+        try:
+            with self._store.transaction():
+                records = self._store.read(session)
+                records = [r for r in records if not (
+                    r.get("role") == "assistant" and r["turn"] == reply["turn"]
+                )]
+                self._store.write([*records, reply])
+        except OSError:
+            reply.update(status="failed", error="回复保存失败，请检查本地目录后重试。")
+            return
+        del self._active[session]
+
+    def reply_state(self, session: str, turn: str) -> dict:
+        with self._lock:
+            live = self._active.get(session)
+            if live and live["turn"] == turn:
+                result = deepcopy(live)
+                if live["status"] == "failed":
+                    del self._active[session]
+                return result
+            for item in self.get_session(session)["turns"]:
+                if item["user"]["turn"] == turn:
+                    return item["reply"]
+            raise ValueError("找不到该轮消息。")
+
+    def stop(self, session: str, turn: str, attempt: str) -> dict:
+        with self._lock:
+            reply = self._active.get(session)
+            if reply and reply["turn"] == turn and reply["attempt"] == attempt and reply["status"] == "running":
+                for action in reply["actions"]:
+                    if action["status"] == "running":
+                        action.update(status="stopped", result="已停止")
+                self._finish(session, reply, "stopped")
+            return self.reply_state(session, turn)

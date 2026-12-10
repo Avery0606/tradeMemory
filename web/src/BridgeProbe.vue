@@ -1,12 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 
-declare global {
-  interface Window {
-    pywebview?: { api?: { echo: (value: string) => Promise<string> } }
-  }
-}
-
 const value = ref('')
 const result = ref('')
 const error = ref('')
@@ -42,6 +36,7 @@ async function probe() {
 <template>
   <details id="diagnostics">
     <summary>连接诊断</summary>
+    <slot/>
     <form v-if="ready" class="probe" @submit.prevent="probe">
       <label for="probe-input">发送给 Python 的文本</label>
       <input id="probe-input" v-model="value" autocomplete="off">

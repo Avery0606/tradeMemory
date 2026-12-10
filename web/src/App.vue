@@ -1,6 +1,55 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import BridgeProbe from './BridgeProbe.vue'
+import { useConversations, type Status } from './conversations'
+
+const { summaries, active, view, ready, error, failNext, running, selected, choose, create, send, control } = useConversations()
+const title = computed(() => summaries.value.find(s => s.id === active.value)?.title ?? '新对话')
+const labels: Record<Status, string> = { running: '进行中', complete: '已完成', failed: '失败', stopped: '已停止' }
+const stream = ref<HTMLElement>()
+const positions = new Map<string, { top: number; bottom: boolean }>()
+let reading = ''
+let composing = false
+
+function trackPosition() {
+  const el = stream.value
+  if (reading && el) positions.set(reading, {
+    top: el.scrollTop, bottom: el.scrollHeight - el.clientHeight - el.scrollTop <= 6,
+  })
+}
+
+watch(active, async (id) => {
+  trackPosition()
+  reading = ''
+  navigationOpen.value = false
+  composing = false
+  await nextTick()
+  if (!stream.value || active.value !== id) return
+  const saved = positions.get(id)
+  stream.value.scrollTop = !saved || saved.bottom ? stream.value.scrollHeight : saved.top
+  reading = id
+  draft.value?.focus({ preventScroll: true })
+  trackPosition()
+})
+
+watch(() => [view.value?.turns.length, running.value?.reply.text, running.value?.reply.status], async () => {
+  const id = active.value
+  if (reading !== id || positions.get(id)?.bottom === false) return
+  await nextTick()
+  if (reading === id && stream.value) stream.value.scrollTop = stream.value.scrollHeight
+})
+
+function onKey(event: KeyboardEvent) {
+  if (event.key !== 'Enter' || event.shiftKey || composing || event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  if (!event.repeat) void send()
+}
+
+function inspect(turn: string) {
+  if (!view.value) return
+  view.value.selected = turn
+  actionsOpen.value = true
+}
 
 const wide = window.matchMedia('(min-width: 1200px)')
 const narrow = window.matchMedia('(max-width: 799px)')
@@ -58,44 +107,70 @@ onUnmounted(() => {
         <strong>TradeMemory</strong>
         <button id="close-navigation" ref="navClose" class="icon" aria-label="收起会话栏" @click="toggleNavigation">×</button>
       </header>
-      <button class="new-chat outline" disabled>＋ 新对话</button>
+      <button class="new-chat outline" :disabled="!ready" @click="create">＋ 新对话</button>
       <div class="nav-label">最近会话</div>
-      <nav aria-label="会话历史"><span class="current">新对话</span></nav>
+      <nav aria-label="会话历史">
+        <button v-for="s in summaries" :key="s.id" class="thread" :data-session="s.id"
+          :aria-current="s.id === active ? 'page' : undefined" :title="s.title" @click="choose(s.id)">{{ s.title }}</button>
+      </nav>
       <footer>
         <span class="workspace-label">个人工作区</span>
-        <BridgeProbe/>
+        <BridgeProbe><label v-if="ready" class="simulate"><input v-model="failNext" type="checkbox">模拟下一次请求失败</label></BridgeProbe>
       </footer>
     </aside>
     <main>
       <header class="topbar">
         <div class="heading">
           <button id="nav-toggle" ref="navToggle" class="icon" aria-controls="navigation" :aria-expanded="navigationOpen" aria-label="打开会话栏" @click="toggleNavigation">☰</button>
-          <div><p class="breadcrumb">个人工作区　/　对话</p><h1>新对话</h1></div>
+          <div><p class="breadcrumb">个人工作区　/　对话</p><h1 :title="title">{{ title }}</h1></div>
         </div>
         <button id="inspector-toggle" ref="actionToggle" class="outline" aria-controls="inspector" :aria-expanded="actionsOpen" @click="toggleActions">
           {{ actionsOpen ? '收起动作栏' : '本轮动作' }}
         </button>
       </header>
-      <section id="stream" aria-label="对话消息">
-        <div class="empty">
+      <section id="stream" ref="stream" aria-label="对话消息" @scroll="trackPosition">
+        <div v-if="!view?.turns.length" class="empty">
           <i class="brandmark" aria-hidden="true"><b/><b/><b/></i>
           <h2>聊聊这笔交易</h2>
           <p>贴一张行情截图，或写下刚才的交易观察。</p>
         </div>
+        <div v-else class="messages">
+          <article v-for="t in view.turns" :key="t.user.turn" :data-turn="t.user.turn">
+            <p class="user-message">{{ t.user.text }}</p>
+            <div class="reply" :data-status="t.reply.status">
+              <header><strong>示例回复</strong>
+                <button @click="inspect(t.user.turn)" :aria-pressed="selected?.user.turn === t.user.turn">本轮动作 ↗</button>
+              </header>
+              <p class="reply-text">{{ t.reply.text }}</p>
+              <small v-if="t.reply.status !== 'complete'" role="status">{{ t.reply.error || labels[t.reply.status] }}</small>
+              <button v-if="t.reply.status === 'failed'" class="outline retry" :disabled="!!running || view.busy" @click="control(t, 'retry')">重试本轮</button>
+            </div>
+          </article>
+        </div>
       </section>
       <div class="compose-wrap">
         <div id="composer">
-          <textarea id="draft" ref="draft" rows="1" aria-label="消息" placeholder="发一张行情截图，或说说这笔交易"></textarea>
+          <p v-if="error" role="alert">{{ error }} <button @click="error = ''">关闭</button></p>
+          <textarea v-if="view" :key="active" id="draft" ref="draft" v-model="view.draft" rows="2" aria-label="消息"
+            placeholder="发一张行情截图，或说说这笔交易" @keydown="onKey"
+            @compositionstart="composing = true" @compositionend="composing = false"></textarea>
+          <textarea v-else id="draft" rows="2" aria-label="消息" readonly placeholder="在桌面窗口中开始对话"></textarea>
           <div class="compose-tools">
             <button disabled>＋ 附件</button>
-            <button class="send" disabled>发送 ↑</button>
+            <button v-if="running" class="stop outline" :disabled="view.busy" @click="control(running, 'stop')">停止生成</button>
+            <button v-else class="send" :disabled="!view?.draft.trim() || view.busy" @click="send">发送 ↑</button>
           </div>
         </div>
       </div>
     </main>
     <aside v-show="actionsOpen" id="inspector" aria-label="本轮动作">
       <header><h2>本轮动作</h2><button id="close-inspector" ref="actionClose" class="icon" aria-label="收起本轮动作" @click="toggleActions">›</button></header>
-      <p>发出消息后，可以在这里查看 Agent 读取的资料、核对的规则和引用的来源。</p>
+      <ol v-if="selected" class="actions" :data-turn="selected.user.turn">
+        <li v-for="action in selected.reply.actions" :key="action.name"><strong>{{ action.name }}</strong>
+          <small>{{ labels[action.status] }}</small><div>{{ action.result }}</div></li>
+      </ol>
+      <p v-if="!selected">发出消息后，可以在这里查看本轮动作。</p>
+      <p v-else-if="!selected.reply.actions.length">{{ selected.reply.error }}</p>
     </aside>
   </div>
 </template>

@@ -1,27 +1,30 @@
 from pathlib import Path
 
 import webview
+from .conversations import Conversations
+from .sessions import SessionStore
+from .storage import default_data_dir, initialize_data_dir
 
 
-class DesktopBridge:
+class DesktopBridge(Conversations):
     def echo(self, value: str) -> str:
         return value
 
 
-def create_window() -> webview.Window:
+def create_window(data_dir: Path | None = None) -> webview.Window:
     entry = Path(__file__).resolve().parents[1] / "web" / "dist" / "index.html"
     if not entry.is_file():
         raise FileNotFoundError("Frontend build missing. Run npm --prefix web run build first.")
     return webview.create_window(
         "TradeMemory",
         str(entry),
-        js_api=DesktopBridge(),
+        js_api=DesktopBridge(SessionStore(initialize_data_dir(data_dir or default_data_dir()) / "sessions")),
         width=1440,
         height=900,
         min_size=(560, 420),
     )
 
 
-def run_desktop() -> None:
-    create_window()
+def run_desktop(data_dir: Path) -> None:
+    create_window(data_dir)
     webview.start(gui="edgechromium")

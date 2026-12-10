@@ -3,6 +3,8 @@
 import json
 import time
 from threading import Event
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import webview
 
@@ -71,8 +73,8 @@ def verify(window: webview.Window) -> None:
     wait_for(visible("#composer"))
 
 
-def main() -> None:
-    window = create_window()
+def main(directory: Path) -> None:
+    window = create_window(directory)
     errors = []
     finished = Event()
 
@@ -94,4 +96,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    with TemporaryDirectory() as directory:
+        main(Path(directory))

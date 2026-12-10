@@ -15,7 +15,7 @@ def main() -> int:
         if not args.check:
             from .desktop import run_desktop
 
-            run_desktop()
+            run_desktop(root)
     except OSError as error:
         parser.exit(1, f"TradeMemory: {error}\n")
     return 0
