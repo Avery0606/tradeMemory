@@ -1,6 +1,6 @@
 # TradeMemory
 
-个人交易复盘桌面工作区。Windows 桌面版支持创建会话、发送文本和恢复本地历史。当前回复由 Python 按固定示例分段生成，可查看本轮动作、停止生成或重试失败轮次。开发进度见 [任务清单](tasks.md)。
+个人交易复盘桌面工作区。Windows 桌面版支持文本对话、导入 PNG/JPG/TXT/MD、粘贴截图和回看原始资料。原件和会话保存在本地。当前回复由 Python 按固定示例分段生成。开发进度见 [任务清单](tasks.md)。
 
 ## 在 Windows 上运行
 
@@ -22,3 +22,4 @@ npm --prefix web run build
 - **通信**　在桌面窗口的会话栏展开“连接诊断”，输入任意文本并点击“测试连接”，查看 Python 的原样回传。
 - **联调验收**　构建前端后运行 `.\.venv\Scripts\python.exe scripts/check_desktop.py`。脚本打开实际桌面窗口，验证两次通信、长内容滚动和侧栏收折，然后关闭窗口。
 - **会话验收**　运行 `.\.venv\Scripts\python.exe scripts/check_conversations.py`，脚本用同一个临时工作区启动三次桌面应用，按编号输出第二章的验证结果。手动体验重试时，在侧栏“连接诊断”中勾选“模拟下一次请求失败”，再发送文本。
+- **附件验收**　运行 `.\.venv\Scripts\python.exe scripts/check_materials.py`，检查选择文件、拖入、粘贴、附件草稿和原件回读。打开回复的“本轮动作”，可定位原始消息；文本附件的示例引用指向最后一个非空行，也可在查看器输入其他行号。

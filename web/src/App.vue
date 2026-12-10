@@ -1,9 +1,42 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import BridgeProbe from './BridgeProbe.vue'
+import MaterialCard from './MaterialCard.vue'
+import MaterialViewer from './MaterialViewer.vue'
 import { useConversations, type Status } from './conversations'
 
-const { summaries, active, view, ready, error, failNext, running, selected, choose, create, send, control } = useConversations()
+const { summaries, active, view, ready, error, failNext, running, selected, choose, create, send, control, importFiles } = useConversations()
+const picker = ref<HTMLInputElement>()
+const viewer = ref<InstanceType<typeof MaterialViewer>>()
+let pickerSession = ''
+
+function pick() {
+  pickerSession = active.value
+  picker.value?.click()
+}
+function picked(event: Event) {
+  const input = event.target as HTMLInputElement
+  void importFiles(Array.from(input.files ?? []), pickerSession || active.value)
+  input.value = ''
+}
+function drop(event: DragEvent) {
+  if (!event.dataTransfer?.types.includes('Files')) return
+  event.preventDefault()
+  void importFiles(Array.from(event.dataTransfer?.files ?? []))
+}
+function paste(event: ClipboardEvent) {
+  const images = Array.from(event.clipboardData?.files ?? []).filter(file => file.type.startsWith('image/'))
+  if (!images.length) return
+  event.preventDefault()
+  void importFiles(images)
+}
+async function locateMessage(id: string) {
+  if (!wide.matches) actionsOpen.value = false
+  await nextTick()
+  const message = document.getElementById('message-' + id)
+  message?.focus({ preventScroll: true })
+  message?.scrollIntoView({ block: 'center' })
+}
 const title = computed(() => summaries.value.find(s => s.id === active.value)?.title ?? '新对话')
 const labels: Record<Status, string> = { running: '进行中', complete: '已完成', failed: '失败', stopped: '已停止' }
 const stream = ref<HTMLElement>()
@@ -100,7 +133,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="workspace" :class="{ 'actions-open': actionsOpen, 'nav-open': navigationOpen }">
+  <div class="workspace" :class="{ 'actions-open': actionsOpen, 'nav-open': navigationOpen }"
+    @dragover="($event.dataTransfer?.types.includes('Files')) && $event.preventDefault()" @drop="drop">
     <aside id="navigation" aria-label="会话侧栏">
       <header class="brand">
         <i class="brandmark" aria-hidden="true"><b/><b/><b/></i>
@@ -118,7 +152,7 @@ onUnmounted(() => {
         <BridgeProbe><label v-if="ready" class="simulate"><input v-model="failNext" type="checkbox">模拟下一次请求失败</label></BridgeProbe>
       </footer>
     </aside>
-    <main>
+    <main @paste="paste">
       <header class="topbar">
         <div class="heading">
           <button id="nav-toggle" ref="navToggle" class="icon" aria-controls="navigation" :aria-expanded="navigationOpen" aria-label="打开会话栏" @click="toggleNavigation">☰</button>
@@ -136,7 +170,12 @@ onUnmounted(() => {
         </div>
         <div v-else class="messages">
           <article v-for="t in view.turns" :key="t.user.turn" :data-turn="t.user.turn">
-            <p class="user-message">{{ t.user.text }}</p>
+            <div class="message-source" :id="'message-' + (t.user.id ?? t.user.turn)" tabindex="-1">
+              <p v-if="t.user.text" class="user-message">{{ t.user.text }}</p>
+              <div v-if="t.user.attachments?.length" class="message-files">
+                <MaterialCard v-for="file in t.user.attachments" :key="file.id" :file="file" @open="viewer?.open(file, $event)" />
+              </div>
+            </div>
             <div class="reply" :data-status="t.reply.status">
               <header><strong>示例回复</strong>
                 <button @click="inspect(t.user.turn)" :aria-pressed="selected?.user.turn === t.user.turn">本轮动作 ↗</button>
@@ -151,14 +190,24 @@ onUnmounted(() => {
       <div class="compose-wrap">
         <div id="composer">
           <p v-if="error" role="alert">{{ error }} <button @click="error = ''">关闭</button></p>
+          <div v-if="view?.attachments.length" class="draft-files">
+            <MaterialCard v-for="(file, i) in view.attachments" :key="file.id" :file="file" removable
+              @remove="view.attachments.splice(i, 1)" @open="viewer?.open(file, $event)" />
+          </div>
+          <div v-if="view?.importErrors.length" class="import-errors" role="alert">
+            <p v-for="(message, i) in view.importErrors" :key="i">{{ message }}</p>
+            <button @click="view.importErrors = []">关闭提示</button>
+          </div>
+          <small v-if="view?.importing" role="status">正在导入附件…</small>
           <textarea v-if="view" :key="active" id="draft" ref="draft" v-model="view.draft" rows="2" aria-label="消息"
             placeholder="发一张行情截图，或说说这笔交易" @keydown="onKey"
             @compositionstart="composing = true" @compositionend="composing = false"></textarea>
           <textarea v-else id="draft" rows="2" aria-label="消息" readonly placeholder="在桌面窗口中开始对话"></textarea>
           <div class="compose-tools">
-            <button disabled>＋ 附件</button>
+            <input ref="picker" hidden type="file" multiple accept=".png,.jpg,.jpeg,.txt,.md" @change="picked">
+            <button :disabled="!ready" @click="pick">＋ 附件</button>
             <button v-if="running" class="stop outline" :disabled="view.busy" @click="control(running, 'stop')">停止生成</button>
-            <button v-else class="send" :disabled="!view?.draft.trim() || view.busy" @click="send">发送 ↑</button>
+            <button v-else class="send" :disabled="!view || view.busy || !!view.importing || (!view.draft.trim() && !view.attachments.length)" @click="send">发送 ↑</button>
           </div>
         </div>
       </div>
@@ -171,6 +220,13 @@ onUnmounted(() => {
       </ol>
       <p v-if="!selected">发出消息后，可以在这里查看本轮动作。</p>
       <p v-else-if="!selected.reply.actions.length">{{ selected.reply.error }}</p>
+      <section v-if="selected" class="sources">
+        <h3>本轮来源</h3>
+        <button class="outline message-link" @click="locateMessage(selected.user.id ?? selected.user.turn)">定位原始消息</button>
+        <button v-for="file in selected.user.attachments" :key="file.id" class="outline source-link" :data-material="file.id"
+          @click="viewer?.open(file, $event, file.line)">{{ file.name }}{{ file.kind === 'text' ? ' · 第 ' + file.line + ' 行' : ' · 原图' }}</button>
+      </section>
     </aside>
+    <MaterialViewer ref="viewer" />
   </div>
 </template>

@@ -45,7 +45,7 @@ class DesktopCheck:
             core = self.window.native.webview.CoreWebView2
             results.append(core.CallDevToolsProtocolMethodAsync(method, json.dumps(params)))
         self.window.native.Invoke(Action(call))
-        results[0].GetAwaiter().GetResult()
+        return json.loads(results[0].GetAwaiter().GetResult())
 
     def key(self, key, code, modifiers=0, text=""):
         kind = "keyDown" if text else "rawKeyDown"

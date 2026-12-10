@@ -5,6 +5,7 @@ from threading import RLock, Timer
 from uuid import uuid4
 
 from .sessions import SessionStore, timestamp
+from .materials import MaterialStore
 
 
 def new_reply(turn: str) -> dict:
@@ -17,6 +18,7 @@ def new_reply(turn: str) -> dict:
 class Conversations:
     def __init__(self, store: SessionStore):
         self._store = store
+        self._materials = MaterialStore(store.directory.parent / "materials")
         self._lock = RLock()
         self._active: dict[str, dict] = {}
 
@@ -45,18 +47,26 @@ class Conversations:
                 turns.append({"user": user, "reply": deepcopy(reply)})
             return {"summary": summary, "turns": turns}
 
-    def send(self, session: str, text: str, fail: bool) -> dict:
+    def import_material(self, name: str, encoded: str) -> dict:
+        return self._materials.import_file(name, encoded)
+
+    def read_material(self, material_id: str, thumbnail: bool) -> str:
+        return self._materials.read(material_id, thumbnail)
+
+    def send(self, session: str, text: str, fail: bool, attachment_ids: list | None = None) -> dict:
         with self._lock:
-            if not text.strip():
-                raise ValueError("请输入消息。")
+            attachments = [self._materials.describe(i) for i in dict.fromkeys(attachment_ids or [])]
+            if not text.strip() and not attachments:
+                raise ValueError("请输入消息或添加附件。")
             if session in self._active:
                 raise ValueError("请等待本轮回复完成。")
-            user = {"role": "user", "turn": str(uuid4()), "text": text}
+            message_id = str(uuid4())
+            user = {"role": "user", "id": message_id, "turn": message_id, "text": text, "attachments": attachments}
             with self._store.transaction():
                 records = self._store.read(session)
                 summary = records[0]
                 if len(records) == 1:
-                    summary["title"] = " ".join(text.split())[:32]
+                    summary["title"] = (" ".join(text.split()) or attachments[0]["name"])[:32]
                 summary["updated"] = timestamp()
                 self._store.write([*records, user])
             reply = self._start(session, user, fail)

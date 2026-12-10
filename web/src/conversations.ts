@@ -2,7 +2,10 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 
 export type Status = 'running' | 'complete' | 'failed' | 'stopped'
 interface Summary { id: string; title: string; updated: string }
-interface UserMessage { turn: string; text: string }
+export interface Material {
+  id: string; name: string; path: string; kind: 'text' | 'image'; line?: number; excerpt?: string
+}
+interface UserMessage { id?: string; turn: string; text: string; attachments?: Material[] }
 export interface Reply {
   turn: string; attempt: string; text: string; status: Status; error?: string
   actions: { name: string; status: Status; result: string }[]
@@ -13,7 +16,9 @@ interface Api {
   list_sessions(): Promise<Summary[]>
   create_session(): Promise<Summary>
   get_session(id: string): Promise<{ summary: Summary; turns: Turn[] }>
-  send(id: string, text: string, fail: boolean): Promise<Turn & { summary: Summary }>
+  import_material(name: string, encoded: string): Promise<Material>
+  read_material(id: string, thumbnail: boolean): Promise<string>
+  send(id: string, text: string, fail: boolean, attachments: string[]): Promise<Turn & { summary: Summary }>
   reply_state(id: string, turn: string): Promise<Reply>
   stop(id: string, turn: string, attempt: string): Promise<Reply>
   retry(id: string, turn: string): Promise<Reply>
@@ -24,6 +29,16 @@ declare global {
 
 interface SessionView {
   turns: Turn[]; draft: string; selected: string; busy: boolean
+  attachments: Material[]; importing: number; importErrors: string[]
+}
+
+function readFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).split(',', 2)[1] ?? '')
+    reader.onerror = () => reject(new Error('文件已移动或无法读取'))
+    reader.readAsDataURL(file)
+  })
 }
 
 export function useConversations() {
@@ -70,7 +85,8 @@ export function useConversations() {
   }
 
   function cache(id: string, turns: Turn[]) {
-    views[id] = { turns, draft: '', selected: turns.at(-1)?.user.turn ?? '', busy: false }
+    views[id] = { turns, draft: '', selected: turns.at(-1)?.user.turn ?? '', busy: false,
+      attachments: [], importing: 0, importErrors: [] }
     for (const turn of views[id].turns) {
       if (turn.reply.status === 'running') void poll(id, turn)
     }
@@ -109,23 +125,42 @@ export function useConversations() {
     finally { initializing = false }
   }
 
+  async function importFiles(files: File[], session = active.value) {
+    const state = views[session]
+    if (!state || !files.length) return
+    state.importing++
+    try {
+      for (const file of files) {
+        try {
+          const encoded = await readFile(file)
+          state.attachments.push(await api().import_material(file.name, encoded))
+        } catch (e) {
+          state.importErrors.push(file.name + '：' + (e instanceof Error ? e.message : String(e)))
+        }
+      }
+    } finally { state.importing-- }
+  }
+
   async function send() {
     const id = active.value
     const state = views[id]
-    if (!state || state.busy || running.value || !state.draft.trim()) return
+    if (!state || state.busy || state.importing || running.value || (!state.draft.trim() && !state.attachments.length)) return
     const text = state.draft
     const fail = failNext.value
+    const attachments = state.attachments
+    state.attachments = []
     state.busy = true
     state.draft = ''
     failNext.value = false
     try {
-      const { summary, user, reply } = await api().send(id, text, fail)
+      const { summary, user, reply } = await api().send(id, text, fail, attachments.map(m => m.id))
       remember(summary)
       state.turns.push({ user, reply })
       state.selected = user.turn
       void poll(id, state.turns[state.turns.length - 1])
     } catch (e) {
       state.draft = text + state.draft
+      state.attachments.unshift(...attachments)
       report(e)
     } finally { state.busy = false }
   }
@@ -153,5 +188,5 @@ export function useConversations() {
     closed = true
     window.removeEventListener('pywebviewready', initialize)
   })
-  return { summaries, active, view, ready, error, failNext, running, selected, choose, create, send, control }
+  return { summaries, active, view, ready, error, failNext, running, selected, choose, create, send, control, importFiles }
 }
