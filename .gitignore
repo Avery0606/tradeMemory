@@ -1,0 +1,6 @@
+.venv/
+.venv-cache/
+__pycache__/
+*.egg-info/
+web/node_modules/
+web/dist/

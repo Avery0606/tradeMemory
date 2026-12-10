@@ -1,0 +1,1 @@
+"""TradeMemory desktop application."""
