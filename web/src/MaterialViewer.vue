@@ -21,9 +21,9 @@ async function locate(n: number) {
   await nextTick()
   mark.value?.scrollIntoView({ block: 'center' })
 }
-async function open(material: Material, event: MouseEvent, targetLine = 1) {
+async function open(material: Material, event: MouseEvent | HTMLElement, targetLine = 1) {
   const request = ++generation
-  origin = event.currentTarget as HTMLElement
+  origin = event instanceof HTMLElement ? event : event.currentTarget as HTMLElement
   file.value = material
   loaded.value = false
   content.value = error.value = ''

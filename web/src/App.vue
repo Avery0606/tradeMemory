@@ -4,12 +4,48 @@ import BridgeProbe from './BridgeProbe.vue'
 import ModelSettings from './ModelSettings.vue'
 import MaterialCard from './MaterialCard.vue'
 import MaterialViewer from './MaterialViewer.vue'
-import { useConversations, type Status } from './conversations'
+import { useConversations, type Turn, type Snapshot, type Version, type Status } from './conversations'
 
-const { summaries, active, view, ready, error, failNext, running, selected, choose, create, send, control, importFiles } = useConversations()
+const { views, summaries, active, view, ready, error, failNext, running, selected, choose, create, send, control, importFiles } = useConversations()
 const hasModelSettings = computed(() => ready.value && typeof window.pywebview?.api?.model_settings === 'function')
 const picker = ref<HTMLInputElement>()
 const viewer = ref<InstanceType<typeof MaterialViewer>>()
+const historyDialog = ref<HTMLDialogElement>()
+const versions = ref<Version[]>([])
+const snapshot = ref<Snapshot>()
+async function showVersions(id?: string) {
+  try {
+    const api = window.pywebview!.api!
+    versions.value = await api.versions()
+    snapshot.value = id ? await api.open_version(id) : undefined
+    historyDialog.value?.showModal()
+  } catch { error.value = '读取历史版本失败' }
+}
+async function source(ref: string, event: MouseEvent, line?: number) {
+  const origin = event.currentTarget as HTMLElement
+  try {
+    const item = await window.pywebview!.api!.open_source(ref)
+    if (item.material) await viewer.value?.open(item.material, origin, line ?? item.line)
+    else if (item.session && item.message) {
+      historyDialog.value?.close()
+      await choose(item.session)
+      await locateMessage(item.message)
+    }
+  } catch { error.value = '无法打开原始来源' }
+}
+async function decide(t: Turn, approved: boolean) {
+  const card = t.reply.approval
+  if (!card) return
+  try {
+    const result = await window.pywebview!.api!.decide_file(active.value, t.user.turn, t.reply.attempt, card.id, approved)
+    if (result.error) error.value = result.error
+  } catch { error.value = '审批提交失败' }
+}
+function restoreDraft() {
+  if (!snapshot.value || !view.value) return
+  view.value.draft += ' 请将 ' + snapshot.value.path + ' 恢复到 version:' + snapshot.value.id + ' 的完整正文。'
+  historyDialog.value?.close()
+}
 let pickerSession = ''
 
 function pick() {
@@ -40,7 +76,8 @@ async function locateMessage(id: string) {
   message?.scrollIntoView({ block: 'center' })
 }
 const title = computed(() => summaries.value.find(s => s.id === active.value)?.title ?? '新对话')
-const labels: Record<Status, string> = { running: '进行中', complete: '已完成', failed: '失败', stopped: '已停止' }
+const labels: Record<Status | "waiting", string> = { waiting: "等待审批", running: '进行中', complete: '已完成', failed: '失败', stopped: '已停止' }
+const risks: Record<string, string> = { low: "低风险", high: "高风险", unknown: "风险待判断", ask: "逐次询问" }
 const stream = ref<HTMLElement>()
 const positions = new Map<string, { top: number; bottom: boolean }>()
 let reading = ''
@@ -147,10 +184,11 @@ onUnmounted(() => {
       <div class="nav-label">最近会话</div>
       <nav aria-label="会话历史">
         <button v-for="s in summaries" :key="s.id" class="thread" :data-session="s.id"
-          :aria-current="s.id === active ? 'page' : undefined" :title="s.title" @click="choose(s.id)">{{ s.title }}</button>
+          :aria-current="s.id === active ? 'page' : undefined" :title="s.title" @click="choose(s.id)">{{ s.title }} <small v-if="views[s.id]?.turns.some(t => t.reply.approval)">等待审批</small></button>
       </nav>
       <footer>
         <span class="workspace-label">个人工作区</span>
+        <button v-if="hasModelSettings" class="outline" @click="showVersions()">文档版本</button>
         <ModelSettings v-if="hasModelSettings"/>
         <BridgeProbe><label v-if="ready" class="simulate"><input v-model="failNext" type="checkbox">模拟下一次请求失败</label></BridgeProbe>
       </footer>
@@ -184,6 +222,15 @@ onUnmounted(() => {
                 <button @click="inspect(t.user.turn)" :aria-pressed="selected?.user.turn === t.user.turn">本轮动作 ↗</button>
               </header>
               <p class="reply-text">{{ t.reply.text }}</p>
+              <section v-if="t.reply.approval" class="approval">
+                <strong>等待审批 · {{ t.reply.approval.tool }} · {{ risks[t.reply.approval.risk] }}</strong>
+                <p>{{ t.reply.approval.path }} {{ t.reply.approval.base }} {{ t.reply.approval.line ? '第 ' + t.reply.approval.line + ' 行' : '' }}</p>
+                <p>{{ t.reply.approval.reason }}</p>
+                <p v-if="t.reply.approval.tool === 'read'">读取结果将发送至 {{ t.reply.approval.endpoint }}</p>
+                <details><summary>查看完整提案</summary><pre>{{ t.reply.approval.preview }}</pre></details>
+                <button class="outline" @click="decide(t, true)">仅批准这次</button>
+                <button class="outline" @click="decide(t, false)">拒绝</button>
+              </section>
               <small v-if="t.reply.status !== 'complete'" role="status">{{ t.reply.error || labels[t.reply.status] }}</small>
               <button v-if="t.reply.status === 'failed'" class="outline retry" :disabled="!!running || view.busy" @click="control(t, 'retry')">重试本轮</button>
             </div>
@@ -209,6 +256,7 @@ onUnmounted(() => {
           <div class="compose-tools">
             <input ref="picker" hidden type="file" multiple accept=".png,.jpg,.jpeg,.txt,.md" @change="picked">
             <button :disabled="!ready" @click="pick">＋ 附件</button>
+            <label v-if="view && hasModelSettings"><input type="checkbox" v-model="view.judgment">固定本轮判断的规则版本</label>
             <button v-if="running" class="stop outline" :disabled="view.busy" @click="control(running, 'stop')">停止生成</button>
             <button v-else class="send" :disabled="!view || view.busy || !!view.importing || (!view.draft.trim() && !view.attachments.length)" @click="send">发送 ↑</button>
           </div>
@@ -218,18 +266,35 @@ onUnmounted(() => {
     <aside v-show="actionsOpen" id="inspector" aria-label="本轮动作">
       <header><h2>本轮动作</h2><button id="close-inspector" ref="actionClose" class="icon" aria-label="收起本轮动作" @click="toggleActions">›</button></header>
       <ol v-if="selected" class="actions" :data-turn="selected.user.turn">
-        <li v-for="action in selected.reply.actions" :key="action.name"><strong>{{ action.name }}</strong>
-          <small>{{ labels[action.status] }}</small><div>{{ action.result }}</div></li>
+        <li v-for="action in selected.reply.actions" :key="action.id ?? action.name"><strong>{{ action.name }}</strong>
+          <small>{{ labels[action.status] }}</small><div>{{ action.path }} {{ action.base }} {{ action.risk ? risks[action.risk] : '' }} {{ action.decision }} {{ action.reason }}</div><div>{{ action.result }}</div>
+          <button v-if="action.version" @click="showVersions(action.version)">查看版本</button>
+          <button v-if="action.source" @click="source(action.source, $event, action.line)">打开原件</button></li>
       </ol>
       <p v-if="!selected">发出消息后，可以在这里查看本轮动作。</p>
       <p v-else-if="!selected.reply.actions.length">{{ selected.reply.error }}</p>
       <section v-if="selected" class="sources">
         <h3>本轮来源</h3>
+        <button v-if="selected.reply.rules_id" class="outline" @click="showVersions(selected.reply.rules_id)">交易系统 · {{ selected.reply.rules_version }}</button>
+        <small v-else-if="selected.reply.rules_version">{{ selected.reply.rules_path }} · {{ selected.reply.rules_version }}</small>
         <button class="outline message-link" @click="locateMessage(selected.user.id ?? selected.user.turn)">定位原始消息</button>
         <button v-for="file in selected.user.attachments" :key="file.id" class="outline source-link" :data-material="file.id"
           @click="viewer?.open(file, $event, file.line)">{{ file.name }}{{ file.kind === 'text' ? ' · 第 ' + file.line + ' 行' : ' · 原图' }}</button>
       </section>
     </aside>
+    <dialog v-if="hasModelSettings" ref="historyDialog" class="material-viewer" aria-label="文档版本">
+      <header><h2>文档版本</h2><button @click="historyDialog?.close()">关闭</button></header>
+      <p v-if="!versions.length">工作区还没有已提交的文件。</p>
+      <div v-for="v in versions" :key="v.id"><button :disabled="!v.hash" @click="showVersions(v.id)">{{ v.path }} · {{ v.version }} {{ v.hash ? '' : '已删除' }}</button></div>
+      <section v-if="snapshot"><h3>{{ snapshot.path }} · {{ snapshot.version }}</h3><pre>{{ snapshot.content }}</pre>
+        <button v-for="ref in snapshot.sources" :key="ref" @click="source(ref, $event)">{{ ref }}</button>
+        <button @click="restoreDraft">在对话中申请恢复</button></section>
+    </dialog>
     <MaterialViewer ref="viewer" />
   </div>
 </template>
+
+<style scoped>
+.approval { border: 1px solid currentColor; padding: 1rem; border-radius: .5rem }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 48vh; overflow: auto }
+</style>

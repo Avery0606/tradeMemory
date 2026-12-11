@@ -131,8 +131,8 @@ def check(root, server, other):
         assert send(a, "A again")["text"] == "answer"
         path, auth, payload = server.requests[-1]
         assert path == "/gateway/v1/chat/completions" and auth == "Bearer " + key
-        assert payload["model"] == "model-a" and [m["content"] for m in payload["messages"]] == ["A first","answer","A again"]
-        assert [m["role"] for m in payload["messages"]] == ["user","assistant","user"]
+        assert payload["model"] == "model-a" and [m["content"] for m in payload["messages"][1:]] == ["A first","answer","A again"]
+        assert [m["role"] for m in payload["messages"]] == ["system","user","assistant","user"]
         assert payload["tools"][0]["function"]["parameters"]["type"] == "object"
         print("Config persistence, endpoint-bound vault, HTTP path, isolated context and concurrent replies passed")
 

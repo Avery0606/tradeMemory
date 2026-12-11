@@ -6,13 +6,25 @@ export interface Material {
   id: string; name: string; path: string; kind: 'text' | 'image'; line?: number; excerpt?: string
 }
 interface UserMessage { id?: string; turn: string; text: string; attachments?: Material[] }
+export interface Version { id: string; path: string; version: string; hash: string | null }
+export interface Snapshot extends Version { content: string; sources: string[] }
+export interface Approval { id: string; tool: string; path: string; preview: string; reason: string; risk: string; base: string; endpoint: string; line?: number }
 export interface Reply {
+  approval?: Approval
+  rules_path?: string
+  rules_id?: string
+  rules_version?: string
   model?: string
   turn: string; attempt: string; text: string; status: Status; error?: string
-  actions: { name: string; status: Status; result: string }[]
+  actions: { id?: string; decision?: string; path?: string; reason?: string; base?: string; version?: string; source?: string; line?: number; risk?: string; name: string; status: Status | "waiting"; result: string }[]
 }
 export interface Turn { user: UserMessage; reply: Reply }
 interface Api {
+  versions(): Promise<Version[]>
+  open_version(id: string): Promise<Snapshot>
+  open_source(ref: string): Promise<{material?: Material; line?: number; session?: string; message?: string}>
+  approval_mode(mode?: string): Promise<string>
+  decide_file(id: string, turn: string, attempt: string, permit: string, approved: boolean): Promise<{error?: string}>
   model_settings(): Promise<ModelSettings>
   save_model_settings(url: string, model: string, key: string): Promise<ModelSettings | {error: string}>
   probe_model(kind: string): Promise<{ok: boolean; message: string}>
@@ -22,7 +34,7 @@ interface Api {
   get_session(id: string): Promise<{ summary: Summary; turns: Turn[] }>
   import_material(name: string, encoded: string): Promise<Material>
   read_material(id: string, thumbnail: boolean): Promise<string>
-  send(id: string, text: string, fail: boolean, attachments: string[]): Promise<Turn & { summary: Summary }>
+  send(id: string, text: string, fail: boolean, attachments: string[], judgment: boolean): Promise<Turn & { summary: Summary }>
   reply_state(id: string, turn: string): Promise<Reply>
   stop(id: string, turn: string, attempt: string): Promise<Reply>
   retry(id: string, turn: string): Promise<Reply>
@@ -33,7 +45,7 @@ declare global {
 }
 
 interface SessionView {
-  turns: Turn[]; draft: string; selected: string; busy: boolean
+  turns: Turn[]; judgment?: boolean; draft: string; selected: string; busy: boolean
   attachments: Material[]; importing: number; importErrors: string[]
 }
 
@@ -158,7 +170,7 @@ export function useConversations() {
     state.draft = ''
     failNext.value = false
     try {
-      const { summary, user, reply } = await api().send(id, text, fail, attachments.map(m => m.id))
+      const { summary, user, reply } = await api().send(id, text, fail, attachments.map(m => m.id), !!state.judgment)
       remember(summary)
       state.turns.push({ user, reply })
       state.selected = user.turn
@@ -193,5 +205,5 @@ export function useConversations() {
     closed = true
     window.removeEventListener('pywebviewready', initialize)
   })
-  return { summaries, active, view, ready, error, failNext, running, selected, choose, create, send, control, importFiles }
+  return { views, summaries, active, view, ready, error, failNext, running, selected, choose, create, send, control, importFiles }
 }

@@ -6,6 +6,8 @@ from threading import Thread
 import webview
 from .conversations import Conversations, SampleConversations, new_reply
 from .model_client import ModelError, generate, history, probe, public_error
+from .file_agent import FileAgent
+from .workspace_files import WorkspaceFiles, SOURCE
 from .model_settings import ModelSettings
 from .sessions import SessionStore
 from .storage import default_data_dir, initialize_data_dir
@@ -16,6 +18,89 @@ class DesktopBridge(Conversations):
         super().__init__(store)
         self._settings = ModelSettings(store.directory.parent)
         self._workers = {}
+        self._pending = {}
+        self._files = WorkspaceFiles(store)
+
+    def approval_mode(self, mode=None):
+        return self._files.mode(mode)
+
+    def versions(self):
+        with self._store.transaction():
+            return list(reversed(self._files.manifest()["versions"]))
+
+    def open_version(self, uid):
+        with self._store.transaction():
+            state = self._files.manifest()
+            item = self._files.version(state, uid)
+            body = self._files.snapshot(state, uid).decode("utf-8-sig")
+            return {**item, "content": body, "sources": list(dict.fromkeys(m.group() for m in SOURCE.finditer(body)))}
+
+    def open_source(self, ref):
+        with self._store.transaction():
+            source = self._files.source(ref, content=False)
+            source.pop("data", None)
+            return source
+
+    def _recover_actions(self, reply):
+        receipts = {v["id"]: v for v in self.versions()}
+        for action in reply["actions"]:
+            receipt = receipts.get(action.get("approval_id"))
+            if receipt:
+                action.update(status="complete", version=receipt["id"], result="已提交 " + receipt["version"])
+        super()._recover_actions(reply)
+
+    def _check_active(self, session, reply):
+        if self._active.get(session) is not reply or reply["status"] != "running":
+            raise asyncio.CancelledError
+
+    async def _ask(self, session, reply, action, card, emit):
+        loop = asyncio.get_running_loop()
+        future = loop.create_future()
+        with self._lock:
+            self._check_active(session, reply)
+            action["status"] = "waiting"
+            reply["approval"] = card
+            emit("action", action.copy())
+            self._save_reply(session, reply)
+            self._pending[card["id"]] = (session, reply["turn"], reply["attempt"], loop, future)
+        try:
+            approved = await future
+            action["status"] = "running"
+            return approved
+        finally:
+            with self._lock:
+                self._pending.pop(card["id"], None)
+
+    def decide_file(self, session, turn, attempt, permit, approved):
+        with self._lock:
+            pending = self._pending.get(permit)
+            reply = self._active.get(session)
+            if (not pending or pending[:3] != (session, turn, attempt) or type(approved) is not bool
+                    or not reply or reply.get("approval", {}).get("id") != permit):
+                return {"error": "该审批已失效。"}
+            del self._pending[permit]
+            del reply["approval"]
+            for action in reply["actions"]:
+                if action.get("approval_id") == permit:
+                    action.update(decision="本人批准" if approved else "本人拒绝", status="running")
+            loop, future = pending[3:]
+            loop.call_soon_threadsafe(lambda: None if future.done() else future.set_result(approved))
+            return {"ok": True}
+
+    def _shutdown(self):
+        with self._lock:
+            for session, reply in list(self._active.items()):
+                card = reply.pop("approval", None)
+                if card:
+                    self._pending.pop(card["id"], None)
+                for action in reply["actions"]:
+                    if action["status"] in ("running", "waiting"):
+                        action.update(status="stopped", decision="已失效", result="操作中断")
+                reply["error"] = "上次审批或生成中断，可重试本轮。"
+                self._finish(session, reply, "failed")
+                worker = self._workers.get(reply["attempt"])
+                if worker:
+                    worker[0].call_soon_threadsafe(worker[1].cancel)
 
     def model_settings(self):
         config = self._settings.config()
@@ -53,13 +138,14 @@ class DesktopBridge(Conversations):
                     raise asyncio.CancelledError
                 if event == "text":
                     reply["text"] += data
-                elif data["status"] == "running":
-                    reply["actions"].append(data)
                 else:
-                    for action in reply["actions"]:
-                        if action.get("id") == data["id"]:
+                    for action in reversed(reply["actions"]):
+                        if (action.get("approval_id") == data.get("approval_id") and
+                                action.get("id") == data["id"] and action["status"] in ("waiting", "running")):
                             action.update(data)
                             break
+                    else:
+                        reply["actions"].append(data)
         try:
             with self._lock:
                 if self._active.get(session) is not reply:
@@ -72,7 +158,8 @@ class DesktopBridge(Conversations):
                 reply["model"] = config.model or "模型回复"
             if fail:
                 raise ModelError("模拟请求失败，可重试本轮。")
-            await generate(config, messages, emit)
+            user = next(t["user"] for t in turns if t["user"]["turn"] == reply["turn"])
+            await generate(config, messages, emit, file_agent=FileAgent(self, session, user, reply, config, turns))
             status = "complete"
         except asyncio.CancelledError:
             return
@@ -90,6 +177,12 @@ class DesktopBridge(Conversations):
 
     def stop(self, session, turn, attempt):
         with self._lock:
+            reply = self._active.get(session)
+            if reply and (turn, attempt) == (reply["turn"], reply["attempt"]) and "approval" in reply:
+                self._pending.pop(reply.pop("approval")["id"], None)
+                for action in reply["actions"]:
+                    if action["status"] == "waiting":
+                        action.update(status="stopped", decision="已取消", result="已停止")
             result = super().stop(session, turn, attempt)
             worker = self._workers.get(attempt)
             if worker and result["attempt"] == attempt and result["status"] == "stopped":
@@ -102,15 +195,19 @@ def create_window(data_dir: Path | None = None, *, sample=False) -> webview.Wind
     entry = Path(__file__).resolve().parents[1] / "web" / "dist" / "index.html"
     if not entry.is_file():
         raise FileNotFoundError("Frontend build missing. Run npm --prefix web run build first.")
-    return webview.create_window(
+    bridge = (SampleConversations if sample else DesktopBridge)(
+        SessionStore(initialize_data_dir(data_dir or default_data_dir()) / "sessions"))
+    window = webview.create_window(
         "TradeMemory",
         str(entry),
-        js_api=(SampleConversations if sample else DesktopBridge)(
-            SessionStore(initialize_data_dir(data_dir or default_data_dir()) / "sessions")),
+        js_api=bridge,
         width=1440,
         height=900,
         min_size=(560, 420),
     )
+    if not sample:
+        window.events.closed += bridge._shutdown
+    return window
 
 
 def run_desktop(data_dir: Path) -> None:

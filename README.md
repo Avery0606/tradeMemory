@@ -18,7 +18,13 @@ npm --prefix web run build
 
 在侧栏“模型设置”填写 OpenAI 兼容的 Base URL、模型名和 API Key，可分别测试文本、图片和工具调用。设置中的 Key 按工作区和端点存入 Windows 凭据管理器。后端发起请求时读取当前工作区端点对应的凭据。
 
-## 验证桌面骨架
+## 在对话里建立交易系统
+
+新会话中可以说“帮我整理现有交易方法”，再提供截图、笔记和明确的交易条件。确认建档后，助手会提出创建 `rules/系统名/交易系统.md` 的文件操作。每轮模型请求自动带上当前生效的规则全文，勾选“固定本轮判断的规则版本”可让同一轮分析始终沿用开始时的版本。
+
+在“模型设置”选择“始终询问”或“帮我审批”。默认逐次询问，切换为 AI 审批后，低风险操作可直接执行。读取工作区 `.env`、清空或删除生效主文档、恢复历史内容都需要本人批准。审批卡显示本次目标和预览，“本轮动作”保留决定和结果。“文档版本”可打开历史正文、定位原始证据，或将恢复请求放入对话草稿。
+
+## 验证桌面功能
 
 - **存储**　运行 `.\.venv\Scripts\python.exe -m tradememory --check`，查看就绪信息及数据位置。默认目录为 `%LOCALAPPDATA%\TradeMemory`，可用 `--data-dir 路径` 指定其他位置。其中 `materials`、`sessions`、`rules` 分别存放原始资料、会话和规则。
 - **通信**　在桌面窗口的会话栏展开“连接诊断”，输入任意文本并点击“测试连接”，查看 Python 的原样回传。
@@ -26,3 +32,5 @@ npm --prefix web run build
 - **会话验收**　运行 `.\.venv\Scripts\python.exe scripts/check_conversations.py`，脚本用同一个临时工作区启动三次桌面应用，按编号输出第二章的验证结果。手动体验重试时，在侧栏“连接诊断”中勾选“模拟下一次请求失败”，再发送文本。
 - **附件验收**　运行 `.\.venv\Scripts\python.exe scripts/check_materials.py`，检查选择文件、拖入、粘贴、附件草稿和原件回读。打开回复的“本轮动作”，可定位原始消息；文本附件的示例引用指向最后一个非空行，也可在查看器输入其他行号。
 - **模型验收**　运行 `.\.venv\Scripts\python.exe scripts/check_model_protocol.py` 在本机验证协议、异常和取消。运行 `.\.venv\Scripts\python.exe scripts/check_live_model.py` 会向默认工作区模型设置中的真实端点发送合成消息和测试图，使用临时工作区验证重启续聊、工具调用及失败重试。
+
+- **交易系统验收**　运行 `scripts/check_rules.py` 验证权限、冲突和中断恢复。运行 `scripts/check_live_rules.py` 用已保存的模型配置，在临时工作区通过真实桌面窗口读图建档、审批并重启问答。运行 `scripts/check_approval_desktop.py` 在桌面上对照两种模式的审批卡、纠错、拒绝及重新提交。三个脚本均使用项目虚拟环境的 Python。

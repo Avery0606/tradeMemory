@@ -21,6 +21,8 @@ def public_error(exc):
     if isinstance(exc, (openai.APITimeoutError, httpx.TimeoutException)):
         return "请求超时，请重试。"
     if isinstance(exc, openai.APIStatusError):
+        if any(word in str(exc).lower() for word in ("context_length", "context length", "context window", "maximum context", "too many tokens")):
+            return "请求超出模型上下文长度，请缩短输入或切换模型。"
         descriptions = {400: "端点拒绝了请求内容或此项能力", 401: "API Key 鉴权失败",
                         402: "账户余额不足", 403: "端点拒绝访问", 404: "端点或模型不存在",
                         422: "端点无法处理请求内容", 429: "请求受到限流"}
@@ -61,7 +63,7 @@ def history(turns, target, materials):
     raise ModelError("找不到本轮消息。")
 
 
-async def generate(config, messages, emit, *, streaming=True, tools=True, max_rounds=MAX_TOOL_ROUNDS):
+async def generate(config, messages, emit, *, streaming=True, tools=True, max_rounds=MAX_TOOL_ROUNDS, file_agent=None):
     if not (config.key and config.model and config.base_url):
         raise ModelError("请先在模型设置中填写端点、模型名和 API Key。")
     options = {}
@@ -71,11 +73,16 @@ async def generate(config, messages, emit, *, streaming=True, tools=True, max_ro
         options["tools"] = [{"type": "function", "function": {
             "name": name, "description": desc, "parameters": args.model_json_schema()
         }} for name, (args, _, desc) in TOOLS.items()]
+    if file_agent:
+        options["tools"].extend({"type": "function", "function": {
+            "name": name, "description": desc, "parameters": schema.model_json_schema()
+        }} for name, (schema, desc) in file_agent.definitions.items())
     async with openai.AsyncOpenAI(base_url=config.base_url, api_key=config.key, max_retries=0,
                                   http_client=httpx.AsyncClient(follow_redirects=False, timeout=REQUEST_TIMEOUT)) as client:
         for step in range(max_rounds + 1):
             await asyncio.sleep(0)
-            response = await client.chat.completions.create(model=config.model, messages=messages,
+            request = [{"role": "system", "content": file_agent.prompt()}, *messages] if file_agent else messages
+            response = await client.chat.completions.create(model=config.model, messages=request,
                                                            stream=streaming, **options)
             calls = {}
             text = ""
@@ -90,7 +97,8 @@ async def generate(config, messages, emit, *, streaming=True, tools=True, max_ro
                         delta = choice.delta
                         if delta.content:
                             text += delta.content
-                            emit("text", delta.content)
+                            if not file_agent or not file_agent.secret_values:
+                                emit("text", delta.content)
                         for item in delta.tool_calls or []:
                             call = calls.setdefault(item.index, {"id": "", "type": "function",
                                                                  "function": {"name": "", "arguments": ""}})
@@ -105,6 +113,8 @@ async def generate(config, messages, emit, *, streaming=True, tools=True, max_ro
                 if text:
                     emit("text", text)
                 calls = {i: c.model_dump(exclude_none=True) for i, c in enumerate(choice.message.tool_calls or [])}
+            if streaming and file_agent and file_agent.secret_values and text:
+                emit("text", file_agent.redact(text))
             if finish == "stop" and not calls and text.strip():
                 return text
             if finish != "tool_calls" or not calls:
@@ -112,9 +122,20 @@ async def generate(config, messages, emit, *, streaming=True, tools=True, max_ro
             if step >= max_rounds:
                 raise ModelError("已达到本轮工具调用次数上限。")
             messages.append({"role": "assistant", "content": text or None, "tool_calls": list(calls.values())})
+            images = []
             for call in calls.values():
                 await asyncio.sleep(0)
                 name = call["function"]["name"]
+                if file_agent and name in file_agent.definitions:
+                    result = await file_agent.call(call, emit)
+                    content = result["data"]
+                    if result["kind"] == "image":
+                        source = "material:" + result["material"]["id"]
+                        images.append({"type": "text", "text": f"read 调用 {call['id']} 成功，来源 {source} 的原图如下。"})
+                        images.append({"type": "image_url", "image_url": {"url": content}})
+                        content = f"读取成功，{source} 的像素数据位于随附的多模态消息。"
+                    messages.append({"role": "tool", "tool_call_id": call["id"], "content": content})
+                    continue
                 action = {"id": call["id"], "name": name, "status": "running", "result": ""}
                 emit("action", action.copy())
                 if name not in TOOLS:
@@ -132,6 +153,8 @@ async def generate(config, messages, emit, *, streaming=True, tools=True, max_ro
                 emit("action", action.copy())
                 messages.append({"role": "tool", "tool_call_id": call["id"],
                                  "content": json.dumps({"status": action["status"], "result": action["result"]})})
+            if images:
+                messages.append({"role": "user", "content": images})
 
 
 def marker_image(marker):

@@ -44,6 +44,10 @@ class Conversations:
                 reply = live if live and live["turn"] == turn else replies.get(turn)
                 if not reply:
                     reply = {**new_reply(turn), "status": "failed", "error": "上次生成中断，可重试本轮。"}
+                if reply is not live and reply["status"] == "running":
+                    reply.update(status="failed", error="上次审批或生成中断，可重试本轮。")
+                    reply.pop("approval", None)
+                    self._recover_actions(reply)
                 turns.append({"user": user, "reply": deepcopy(reply)})
             return {"summary": summary, "turns": turns}
 
@@ -53,7 +57,7 @@ class Conversations:
     def read_material(self, material_id: str, thumbnail: bool) -> str:
         return self._materials.read(material_id, thumbnail)
 
-    def send(self, session: str, text: str, fail: bool, attachment_ids: list | None = None) -> dict:
+    def send(self, session: str, text: str, fail: bool, attachment_ids: list | None = None, judgment: bool = False) -> dict:
         with self._lock:
             attachments = [self._materials.describe(i) for i in dict.fromkeys(attachment_ids or [])]
             if not text.strip() and not attachments:
@@ -61,7 +65,7 @@ class Conversations:
             if session in self._active:
                 raise ValueError("请等待本轮回复完成。")
             message_id = str(uuid4())
-            user = {"role": "user", "id": message_id, "turn": message_id, "text": text, "attachments": attachments}
+            user = {"role": "user", "id": message_id, "turn": message_id, "text": text, "attachments": attachments, "judgment": judgment}
             with self._store.transaction():
                 records = self._store.read(session)
                 summary = records[0]
@@ -87,15 +91,23 @@ class Conversations:
     def _start(self, session: str, user: dict, fail: bool) -> dict:
         raise NotImplementedError
 
+    def _recover_actions(self, reply):
+        for action in reply["actions"]:
+            if action["status"] in ("running", "waiting"):
+                action.update(status="stopped", result="上次操作中断", decision="已失效")
+
+    def _save_reply(self, session, reply):
+        with self._store.transaction():
+            records = self._store.read(session)
+            records = [r for r in records if not (
+                r.get("role") == "assistant" and r["turn"] == reply["turn"]
+            )]
+            self._store.write([*records, reply])
+
     def _finish(self, session: str, reply: dict, status: str) -> None:
         reply["status"] = status
         try:
-            with self._store.transaction():
-                records = self._store.read(session)
-                records = [r for r in records if not (
-                    r.get("role") == "assistant" and r["turn"] == reply["turn"]
-                )]
-                self._store.write([*records, reply])
+            self._save_reply(session, reply)
         except OSError:
             reply.update(status="failed", error="回复保存失败，请检查本地目录后重试。")
             return
