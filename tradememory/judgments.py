@@ -47,6 +47,12 @@ async def structured(config, instruction, content, schema):
 def route(user, previous):
     text = user["text"]
     images = [f["id"] for f in user.get("attachments", []) if f["kind"] == "image"]
+    closing = re.match(r"^\s*(?:请|帮我|请帮我)?(?:做(?:一次|一下)?|整理|记录|保存|开始)?(?:收盘复盘|收盘总结|复盘这笔|补充复盘)", text)
+    if closing and not re.search("不(?:要|用).*复盘|只讨论|先讨论|只问|怎么复盘|是什么|怎么做", text):
+        last_judgment = next((t for t in reversed(previous) if t["reply"].get("assessment")
+                              and t["reply"]["status"] == "complete"), None)
+        if last_judgment:
+            return "close", {"turn": last_judgment["user"]["turn"], "assessment": last_judgment["reply"]["assessment"]}, []
     if not user.get("judgment") and re.search(r"(?:建立|创建|新建|修改|整理|写入|删除).{0,8}(?:系统|规则|笔记|复盘)|只回复|不要判断", text):
         return "", None, []
     prior = next((t["reply"].get("assessment") for t in reversed(previous)

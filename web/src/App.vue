@@ -59,6 +59,12 @@ function restoreDraft() {
   view.value.draft += ' 请将 ' + snapshot.value.path + ' 恢复到 version:' + snapshot.value.id + ' 的完整正文。'
   historyDialog.value?.close()
 }
+const latestJudgment = computed(() => view.value?.turns.filter(t => t.reply.status === 'complete' && t.reply.assessment).at(-1)?.user.turn)
+function beginCloseReview() {
+  if (!view.value) return
+  if (!view.value.draft.startsWith('收盘复盘：')) view.value.draft = '收盘复盘：' + view.value.draft
+  draft.value?.focus()
+}
 let pickerSession = ''
 
 function pick() {
@@ -242,8 +248,22 @@ onUnmounted(() => {
                   <button class="outline evidence-ref" @click="source(check.image, $event)">查看截图</button>
                 </div>
                 <p v-if="t.reply.assessment.question">{{ t.reply.assessment.question }}</p>
+                <button v-if="t.user.turn === latestJudgment" class="outline" :disabled="!!running" @click="beginCloseReview">收盘复盘</button>
               </section>
               <p v-else class="reply-text">{{ t.reply.text }}</p>
+              <section v-if="t.reply.close_review" aria-label="收盘复盘记录">
+                <button v-if="t.reply.close_review.note_id" class="outline" @click="showVersions(t.reply.close_review.note_id)">打开收盘复盘</button>
+                <button class="outline" @click="showVersions(t.reply.close_review.judgment_version)">判断时的规则</button>
+                <button class="outline" @click="showVersions(t.reply.close_review.base)">变更前版本</button>
+                <button v-if="t.reply.close_review.published" class="outline" @click="showVersions(t.reply.close_review.published)">已发布版本</button>
+                <p v-for="change in t.reply.close_review.changes" :key="change.rule">
+                  {{ change.rule }} · {{ change.kind }} · {{ change.before || '（新增）' }} → {{ change.after || '（停用）' }}
+                  <br>{{ change.reason }} · 「{{ change.quote }}」
+                </p>
+                <button v-for="(ref, i) in t.reply.close_review.refs" :key="ref" class="outline" @click="source(ref, $event)">
+                  {{ i === 0 ? '原判断所在轮' : i === 1 ? '收盘说明' : '证据 ' + (i - 1) }}
+                </button>
+              </section>
               <button v-for="item in t.reply.cases" :key="item.id" class="outline case-ref" @click="showVersions(item.id)">{{ item.path }} · {{ item.version }}</button>
               <section v-if="t.reply.approval" class="approval">
                 <strong>等待审批 · {{ t.reply.approval.tool }} · {{ risks[t.reply.approval.risk] }}</strong>

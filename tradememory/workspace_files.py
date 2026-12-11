@@ -187,9 +187,26 @@ class WorkspaceFiles:
     def file_stamp(self, path):
         return self.stamp(path.stat())
 
-    def plan(self, name, args):
+    def historical_rules(self, path):
+        from .judgments import RULE
         with self.store.transaction():
-            return self._plan(self.manifest(), name, args)
+            state = self.manifest()
+            return {rule for v in state["versions"] if v["path"].casefold() == path.casefold() and v["hash"]
+                    for rule in RULE.findall(self.snapshot(state, v["id"]).decode("utf-8-sig"))}
+
+    def workflow_receipt(self, key):
+        with self.store.transaction():
+            return next((v for v in self.manifest()["versions"] if v.get("workflow") == key), None)
+
+    def plan(self, name, args, expected_version=None):
+        with self.store.transaction():
+            state = self.manifest()
+            if expected_version:
+                latest = self.latest(state, args["path"])
+                if (state["active"] != args["path"] or latest.get("id") != expected_version
+                        or digest(self.document(args["path"]).read_bytes()) != latest["hash"]):
+                    raise FileError("规则版本冲突，请按现行规则重新发起收盘复盘。")
+            return self._plan(state, name, args)
 
     def _plan(self, state, name, args):
         raw = args["path"]
@@ -273,7 +290,7 @@ class WorkspaceFiles:
             raise FileError("版本快照已损坏，无法读取。")
         return data
 
-    def execute(self, name, args, proposal, permit):
+    def execute(self, name, args, proposal, permit, workflow=None):
         with self.store.transaction():
             state = self.manifest()
             identity = digest(json.dumps([name, args, proposal["stamp"]], sort_keys=True).encode())
@@ -282,6 +299,10 @@ class WorkspaceFiles:
                 if receipt.get("operation") != identity:
                     raise FileError("审批记录与调用不匹配。")
                 return self.committed(receipt)
+            if workflow and any(v.get("workflow") == workflow for v in state["versions"]):
+                raise FileError("本次复盘操作已提交。")
+            if workflow and name == "edit" and self.latest(state, args["path"]).get("id") != proposal["stamp"][1]:
+                raise FileError("规则版本冲突，请按现行规则重新发起收盘复盘。")
             current = self._plan(state, name, args)
             if current != proposal:
                 raise FileError("文件或版本已改变，请重新读取并审核新提案。")
@@ -331,6 +352,8 @@ class WorkspaceFiles:
                 atomic(self.internal(permit + ".md"), data)
             version = self.record(state, path, permit, data)
             version["operation"] = identity
+            if workflow:
+                version["workflow"] = workflow
             state["versions"].append(version)
             if current["main"]:
                 state["active"] = path if data is not None else ""

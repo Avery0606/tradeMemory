@@ -6,6 +6,7 @@ from threading import Thread
 import webview
 from .conversations import Conversations, SampleConversations, new_reply
 from .model_client import ModelError, generate, history, probe, public_error
+from .close_review import close_trade
 from .judgments import assess, compare, route
 from .file_agent import FileAgent
 from .workspace_files import WorkspaceFiles, SOURCE
@@ -125,6 +126,13 @@ class DesktopBridge(Conversations):
 
     def _start(self, session, user, fail):
         reply = new_reply(user["turn"])
+        with self._store.transaction():
+            old = next((r for r in reversed(self._store.read(session)) if r.get("role") == "assistant"
+                        and r["turn"] == user["turn"]), {})
+        if old.get("close_review"):
+            reply["close_review"] = old["close_review"]
+            self._recover_actions(old)
+            reply["actions"] = [action for action in old["actions"] if action["status"] == "complete"]
         reply["model"] = "模型回复"
         self._active[session] = reply
         Thread(target=lambda: asyncio.run(self._run(session, reply, fail)), daemon=True).start()
@@ -162,7 +170,9 @@ class DesktopBridge(Conversations):
             user = turns[index]["user"]
             agent = FileAgent(self, session, user, reply, config, turns)
             mode, prior, images = route(user, turns[:index])
-            if mode == "assess":
+            if mode == "close":
+                await close_trade(agent, prior, emit)
+            elif mode == "assess":
                 await assess(agent, prior, images, emit)
             elif mode == "compare":
                 await compare(agent, prior, emit)

@@ -103,7 +103,7 @@ class FileAgent:
         except Exception:
             return "unknown", "独立审核未得到有效结果，请本人决定。"
 
-    async def call(self, call, emit):
+    async def call(self, call, emit, *, expected_version=None, workflow=None):
         name = call["function"]["name"]
         schema = FILE_TOOLS[name][0]
         action = {"id": call["id"], "name": name, "status": "running", "result": ""}
@@ -111,7 +111,7 @@ class FileAgent:
             args = schema.model_validate_json(call["function"]["arguments"]).model_dump()
             if any(isinstance(v, str) and self.redact(v) != v for v in args.values()):
                 raise FileError("工具参数含本轮读取的敏感值。")
-            proposal = self.files.plan(name, args)
+            proposal = self.files.plan(name, args, expected_version)
             key = json.dumps([name,args,proposal["stamp"]], sort_keys=True)
             if key in self.denied:
                 raise FileError("用户已拒绝本轮的相同提案。")
@@ -139,7 +139,7 @@ class FileAgent:
                 self.bridge._check_active(self.session, self.reply)
                 emit("action", action.copy())
                 self.bridge._save_reply(self.session, self.reply)
-                result = self.files.execute(name, args, proposal, permit)
+                result = self.files.execute(name, args, proposal, permit, workflow)
                 if name == "read" and proposal["sensitive"]:
                     for line in result["data"].splitlines():
                         value = line.partition("=")[2].strip().strip(chr(34) + chr(39))
