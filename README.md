@@ -2,7 +2,11 @@
 
 个人交易复盘桌面工作区。Windows 桌面版支持真实模型多轮对话、行情截图与文本附件、流式回复、停止和重试。原件和会话保存在本地，发起请求时由 Python 将当前会话所需的内容提交给配置的端点。开发进度见 [任务清单](tasks.md)。
 
-## 在 Windows 上运行
+## 使用 Windows 首版
+
+需要 Windows x64 和 Microsoft Edge WebView2 Runtime。双击 `dist/TradeMemory-0.1.0-x64.msi` 安装到当前用户，从开始菜单打开 TradeMemory；也可以直接运行同目录中的便携版 `TradeMemory.exe`。首次启动在侧栏“模型设置”填写端点、模型名和 API Key。会话、截图和文档默认保存在 `%LOCALAPPDATA%\TradeMemory`，安装和卸载仅管理程序文件与快捷方式。
+
+## 从源码运行
 
 需要 Python 3.11 或更高版本、Node.js 22.12 或更高的受支持版本，以及 Microsoft Edge WebView2 Runtime。在项目根目录执行以下 PowerShell 命令。
 
@@ -20,7 +24,7 @@ npm --prefix web run build
 
 ## 在对话里建立交易系统
 
-新会话中可以说“帮我整理现有交易方法”，再提供截图、笔记和明确的交易条件。确认建档后，助手会提出创建 `rules/系统名/交易系统.md` 的文件操作。每轮模型请求自动带上当前生效的规则全文，勾选“固定本轮判断的规则版本”可让同一轮分析始终沿用开始时的版本。
+新会话中可以说“帮我整理现有交易方法”，再提供截图、笔记和明确的交易条件。确认建档后，助手会提出创建 `rules/系统名/交易系统.md` 的文件操作。每轮模型请求自动带上当前生效的规则全文，勾选“按规则核对截图（固定版本）”可让同一轮分析始终沿用开始时的版本。
 
 在“模型设置”选择“始终询问”或“帮我审批”。默认逐次询问，切换为 AI 审批后，低风险操作可直接执行。读取工作区 `.env`、清空或删除生效主文档、恢复历史内容都需要本人批准。审批卡显示本次目标和预览，“本轮动作”保留决定和结果。“文档版本”可打开历史正文、定位原始证据，或将恢复请求放入对话草稿。
 
@@ -43,3 +47,15 @@ npm --prefix web run build
 
 - **交易系统验收**　运行 `scripts/check_rules.py` 验证权限、冲突和中断恢复。运行 `scripts/check_live_rules.py` 用已保存的模型配置，在临时工作区通过真实桌面窗口读图建档、审批并重启问答。运行 `scripts/check_approval_desktop.py` 在桌面上对照两种模式的审批卡、纠错、拒绝及重新提交。三个脚本均使用项目虚拟环境的 Python。
 - **截图判断验收**　运行 `scripts/check_judgments.py` 验证并发切版、补图、历史匹配及桌面重启后的引用。加 `--live` 使用桌面已配置的端点识别合成图。
+
+## 构建和验收 Windows 安装包
+
+在 Windows x64 上使用 Python 3.11 的项目虚拟环境和已安装的前端依赖构建。构建脚本使用该版本标准库的 Windows Installer 接口生成 MSI。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[release]"
+.\.venv\Scripts\python.exe packaging/build_windows.py
+.\.venv\Scripts\python.exe scripts/check_release.py dist/TradeMemory-0.1.0-x64.msi
+```
+
+验收脚本从 MSI 提取程序，在临时工作区通过真实窗口验证首次和再次使用。加 `--install` 会在本机尚未安装同一产品时，临时执行当前用户安装，验证开始菜单入口并卸载。桌面进程仅保留 Windows 系统目录的 PATH。模型协议由本机受控端点提供。真实模型的收盘复盘可单独用 `scripts/check_close_reviews.py --live` 验证。

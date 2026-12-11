@@ -8,6 +8,9 @@ version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = ["pywebview>=6,<7", "Pillow>=11", "openai>=2,<3", "pydantic>=2,<3", "keyring>=25"]
 
+[project.optional-dependencies]
+release = ["pyinstaller>=6.15,<7"]
+
 [project.scripts]
 tradememory = "tradememory.__main__:main"
 
