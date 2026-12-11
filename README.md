@@ -24,6 +24,10 @@ npm --prefix web run build
 
 在“模型设置”选择“始终询问”或“帮我审批”。默认逐次询问，切换为 AI 审批后，低风险操作可直接执行。读取工作区 `.env`、清空或删除生效主文档、恢复历史内容都需要本人批准。审批卡显示本次目标和预览，“本轮动作”保留决定和结果。“文档版本”可打开历史正文、定位原始证据，或将恢复请求放入对话草稿。
 
+## 用截图核对交易规则
+
+发送行情截图并问“这笔符合入场规则吗？”，或勾选“按规则核对截图”。每项结果都能打开当时的规则版本和原图。关键数据缺失时，在原会话补图即可继续核对。追问“以前有过类似的吗？”可按本次判断的关键词检索 `reviews/` 下已发布的复盘，按工作区审批设置读取候选版本并对照相似点和差异。
+
 ## 验证桌面功能
 
 - **存储**　运行 `.\.venv\Scripts\python.exe -m tradememory --check`，查看就绪信息及数据位置。默认目录为 `%LOCALAPPDATA%\TradeMemory`，可用 `--data-dir 路径` 指定其他位置。其中 `materials`、`sessions`、`rules` 分别存放原始资料、会话和规则。
@@ -34,3 +38,4 @@ npm --prefix web run build
 - **模型验收**　运行 `.\.venv\Scripts\python.exe scripts/check_model_protocol.py` 在本机验证协议、异常和取消。运行 `.\.venv\Scripts\python.exe scripts/check_live_model.py` 会向默认工作区模型设置中的真实端点发送合成消息和测试图，使用临时工作区验证重启续聊、工具调用及失败重试。
 
 - **交易系统验收**　运行 `scripts/check_rules.py` 验证权限、冲突和中断恢复。运行 `scripts/check_live_rules.py` 用已保存的模型配置，在临时工作区通过真实桌面窗口读图建档、审批并重启问答。运行 `scripts/check_approval_desktop.py` 在桌面上对照两种模式的审批卡、纠错、拒绝及重新提交。三个脚本均使用项目虚拟环境的 Python。
+- **截图判断验收**　运行 `scripts/check_judgments.py` 验证并发切版、补图、历史匹配及桌面重启后的引用。加 `--live` 使用桌面已配置的端点识别合成图。

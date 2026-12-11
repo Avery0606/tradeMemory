@@ -10,6 +10,8 @@ export interface Version { id: string; path: string; version: string; hash: stri
 export interface Snapshot extends Version { content: string; sources: string[] }
 export interface Approval { id: string; tool: string; path: string; preview: string; reason: string; risk: string; base: string; endpoint: string; line?: number }
 export interface Reply {
+  assessment?: { version_id: string; outcome: string; checks: { rule: string; status: string; evidence: string; image: string }[]; question: string }
+  cases?: Pick<Version, "id" | "path" | "version">[]
   approval?: Approval
   rules_path?: string
   rules_id?: string

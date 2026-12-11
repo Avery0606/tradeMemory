@@ -106,20 +106,29 @@ class WorkspaceFiles:
                 put_json(path, value)
             return json.loads(path.read_text()) if path.exists() else "ask"
 
-    def current(self):
+    def current(self, *, pin=False):
         with self.store.transaction():
             state = self.manifest()
             path = state["active"]
             if not path:
                 return {"path": "", "version": "", "content": ""}
             try:
-                body = self.document(path).read_bytes().decode("utf-8-sig")
+                data = self.document(path).read_bytes()
+                body = data.decode("utf-8-sig")
             except (OSError, UnicodeError) as exc:
                 raise FileError("已登记的交易系统读取失败，请恢复原文件后重试。") from exc
             latest = self.latest(state, path)
             version = latest["version"]
-            if digest(body.encode()) != latest["hash"]:
-                version += "-" + digest(body.encode())[:10]
+            if digest(data) != latest["hash"]:
+                if pin and body.strip():
+                    uid = str(uuid4())
+                    atomic(self.internal(uid + ".md"), data)
+                    latest = self.record(state, path, uid, data)
+                    state["versions"].append(latest)
+                    put_json(self.internal("index.json"), state)
+                    version = latest["version"]
+                else:
+                    version += "-" + digest(data)[:10]
             return {"path": path, "version": version, "content": body,
                     "id": latest["id"] if version == latest["version"] else None}
 
@@ -185,6 +194,13 @@ class WorkspaceFiles:
     def _plan(self, state, name, args):
         raw = args["path"]
         locator = args.get("locator")
+        if name == "read" and raw.startswith("reviews:"):
+            terms = raw[8:].split()
+            if locator or not terms or len(terms) > 12 or len(raw) > 320:
+                raise FileError("复盘检索需要简短的关键词。")
+            latest = {v["path"].casefold(): v for v in state["versions"] if v["path"].casefold().startswith("reviews/")}
+            return {"path": raw, "stamp": [v["id"] for v in latest.values() if v["hash"]],
+                    "preview": "检索已发布复盘：" + "、".join(terms), "sensitive": False}
         if name == "read" and raw.startswith(("message:", "material:", "version:")):
             if raw.startswith("version:"):
                 version = self.version(state, raw[8:])
@@ -271,6 +287,22 @@ class WorkspaceFiles:
                 raise FileError("文件或版本已改变，请重新读取并审核新提案。")
             path = current["path"]
             if name == "read":
+                if path.startswith("reviews:"):
+                    terms = set(path[8:].casefold().split())
+                    candidates = []
+                    active = set(current["stamp"])
+                    for v in reversed(state["versions"]):
+                        if v["id"] not in active:
+                            continue
+                        body = self.snapshot(state, v["id"]).decode("utf-8-sig").casefold()
+                        summary = " ".join(line for line in body.splitlines() if "标签" in line or "摘要" in line)
+                        title = v["path"].casefold()
+                        score = sum((3 if term in title else 0) + (2 if term in summary else 0)
+                                    + (1 if term in body else 0) for term in terms)
+                        if score:
+                            candidates.append((score, {"id": v["id"], "path": v["path"], "version": v["version"]}))
+                    candidates.sort(key=lambda hit: -hit[0])
+                    return {"kind": "text", "data": json.dumps([v for _, v in candidates[:3]], ensure_ascii=False)}
                 if path.startswith(("material:", "message:")):
                     return self.source(path, args.get("locator"))
                 if path.startswith("version:"):

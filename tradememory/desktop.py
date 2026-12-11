@@ -6,6 +6,7 @@ from threading import Thread
 import webview
 from .conversations import Conversations, SampleConversations, new_reply
 from .model_client import ModelError, generate, history, probe, public_error
+from .judgments import assess, compare, route
 from .file_agent import FileAgent
 from .workspace_files import WorkspaceFiles, SOURCE
 from .model_settings import ModelSettings
@@ -153,13 +154,21 @@ class DesktopBridge(Conversations):
                 self._workers[attempt] = (asyncio.get_running_loop(), asyncio.current_task())
             config = self._settings.config()
             turns = self.get_session(session)["turns"]
-            messages = history(turns, reply["turn"], self._materials)
             with self._lock:
                 reply["model"] = config.model or "模型回复"
             if fail:
                 raise ModelError("模拟请求失败，可重试本轮。")
-            user = next(t["user"] for t in turns if t["user"]["turn"] == reply["turn"])
-            await generate(config, messages, emit, file_agent=FileAgent(self, session, user, reply, config, turns))
+            index = next(i for i, t in enumerate(turns) if t["user"]["turn"] == reply["turn"])
+            user = turns[index]["user"]
+            agent = FileAgent(self, session, user, reply, config, turns)
+            mode, prior, images = route(user, turns[:index])
+            if mode == "assess":
+                await assess(agent, prior, images, emit)
+            elif mode == "compare":
+                await compare(agent, prior, emit)
+            else:
+                messages = history(turns, reply["turn"], self._materials)
+                await generate(config, messages, emit, file_agent=agent)
             status = "complete"
         except asyncio.CancelledError:
             return

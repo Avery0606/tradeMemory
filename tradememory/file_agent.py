@@ -35,7 +35,7 @@ class Risk(BaseModel):
 
 
 FILE_TOOLS = {
-    "read": (Read, "读取工作区文档、material:ID、message:会话ID/消息ID 或 version:版本ID。"),
+    "read": (Read, "读取工作区文档、material:ID、message:会话ID/消息ID 、version:版本ID，或用 reviews:关键词 检索已发布复盘。"),
     "write": (Write, "新建 Markdown 文件。主文档用 rules/系统名/交易系统.md，复盘用 reviews/名称.md。"),
     "edit": (Edit, "替换目标 Markdown 文件中唯一匹配的一段文字。"),
     "delete": (Target, "删除指定的单个 Markdown 文件，保留历史版本。"),
@@ -147,6 +147,8 @@ class FileAgent:
                 action.update(status="complete", result="已读取" if name == "read" else result["data"])
                 if "version" in result:
                     action["version"] = result["version"]["id"]
+                if name == "read" and proposal["path"].startswith("version:"):
+                    action["version"] = proposal["path"][8:]
                 if name == "read" and proposal["path"].startswith(("material:", "message:")):
                     action["source"] = proposal["path"]
                     action["line"] = args.get("locator")

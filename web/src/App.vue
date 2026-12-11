@@ -13,12 +13,25 @@ const viewer = ref<InstanceType<typeof MaterialViewer>>()
 const historyDialog = ref<HTMLDialogElement>()
 const versions = ref<Version[]>([])
 const snapshot = ref<Snapshot>()
-async function showVersions(id?: string) {
+const focusRule = ref('')
+const ruleMark = ref<HTMLElement>()
+const snapshotParts = computed(() => {
+  const body = snapshot.value?.content ?? ''
+  const match = Array.from(body.matchAll(/(?<![A-Za-z0-9_-])R-\d+(?![A-Za-z0-9_-])/gi))
+    .find(item => item[0].toUpperCase() === focusRule.value)
+  if (!match) return { before: body, rule: '', after: '' }
+  const start = match.index!
+  return { before: body.slice(0, start), rule: match[0], after: body.slice(start + match[0].length) }
+})
+async function showVersions(id?: string, rule = '') {
   try {
     const api = window.pywebview!.api!
     versions.value = await api.versions()
     snapshot.value = id ? await api.open_version(id) : undefined
+    focusRule.value = rule
     historyDialog.value?.showModal()
+    await nextTick()
+    ruleMark.value?.scrollIntoView({ block: 'center' })
   } catch { error.value = '读取历史版本失败' }
 }
 async function source(ref: string, event: MouseEvent, line?: number) {
@@ -221,7 +234,17 @@ onUnmounted(() => {
               <header><strong>{{ t.reply.model || '示例回复' }}</strong>
                 <button @click="inspect(t.user.turn)" :aria-pressed="selected?.user.turn === t.user.turn">本轮动作 ↗</button>
               </header>
-              <p class="reply-text">{{ t.reply.text }}</p>
+              <section v-if="t.reply.assessment" class="assessment" aria-label="截图规则核对">
+                <strong>{{ t.reply.assessment.outcome }}</strong>
+                <div v-for="check in t.reply.assessment.checks" :key="check.rule">
+                  <button class="outline rule-ref" @click="showVersions(t.reply.assessment.version_id, check.rule)">{{ check.rule }} · {{ t.reply.rules_version }}</button>
+                  {{ check.status }} · {{ check.evidence }}
+                  <button class="outline evidence-ref" @click="source(check.image, $event)">查看截图</button>
+                </div>
+                <p v-if="t.reply.assessment.question">{{ t.reply.assessment.question }}</p>
+              </section>
+              <p v-else class="reply-text">{{ t.reply.text }}</p>
+              <button v-for="item in t.reply.cases" :key="item.id" class="outline case-ref" @click="showVersions(item.id)">{{ item.path }} · {{ item.version }}</button>
               <section v-if="t.reply.approval" class="approval">
                 <strong>等待审批 · {{ t.reply.approval.tool }} · {{ risks[t.reply.approval.risk] }}</strong>
                 <p>{{ t.reply.approval.path }} {{ t.reply.approval.base }} {{ t.reply.approval.line ? '第 ' + t.reply.approval.line + ' 行' : '' }}</p>
@@ -256,7 +279,7 @@ onUnmounted(() => {
           <div class="compose-tools">
             <input ref="picker" hidden type="file" multiple accept=".png,.jpg,.jpeg,.txt,.md" @change="picked">
             <button :disabled="!ready" @click="pick">＋ 附件</button>
-            <label v-if="view && hasModelSettings"><input type="checkbox" v-model="view.judgment">固定本轮判断的规则版本</label>
+            <label v-if="view && hasModelSettings"><input type="checkbox" v-model="view.judgment">按规则核对截图（固定版本）</label>
             <button v-if="running" class="stop outline" :disabled="view.busy" @click="control(running, 'stop')">停止生成</button>
             <button v-else class="send" :disabled="!view || view.busy || !!view.importing || (!view.draft.trim() && !view.attachments.length)" @click="send">发送 ↑</button>
           </div>
@@ -286,7 +309,7 @@ onUnmounted(() => {
       <header><h2>文档版本</h2><button @click="historyDialog?.close()">关闭</button></header>
       <p v-if="!versions.length">工作区还没有已提交的文件。</p>
       <div v-for="v in versions" :key="v.id"><button :disabled="!v.hash" @click="showVersions(v.id)">{{ v.path }} · {{ v.version }} {{ v.hash ? '' : '已删除' }}</button></div>
-      <section v-if="snapshot"><h3>{{ snapshot.path }} · {{ snapshot.version }}</h3><pre>{{ snapshot.content }}</pre>
+      <section v-if="snapshot"><h3>{{ snapshot.path }} · {{ snapshot.version }}</h3><pre>{{ snapshotParts.before }}<mark v-if="snapshotParts.rule" ref="ruleMark">{{ snapshotParts.rule }}</mark>{{ snapshotParts.after }}</pre>
         <button v-for="ref in snapshot.sources" :key="ref" @click="source(ref, $event)">{{ ref }}</button>
         <button @click="restoreDraft">在对话中申请恢复</button></section>
     </dialog>
