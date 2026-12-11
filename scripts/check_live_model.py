@@ -14,6 +14,7 @@ from check_materials import MaterialCheck
 from tradememory.desktop import create_window
 from tradememory.model_client import marker_image
 from tradememory.model_settings import ModelSettings
+from tradememory.storage import default_data_dir
 
 
 class LiveCheck(MaterialCheck):
@@ -66,6 +67,8 @@ class LiveCheck(MaterialCheck):
         self.wait("statusOfReply()==='running' && lastReply().querySelector('.reply-text').textContent.length > 0")
         self.click(".stop")
         self.wait("statusOfReply()==='stopped'")
+        settings = ModelSettings(self.root)
+        original = settings.config()
         self.settings()
         self.js("""
             const input=document.querySelector('#model-key');
@@ -80,10 +83,9 @@ class LiveCheck(MaterialCheck):
         self.send("只回复 OK")
         self.wait("statusOfReply()==='failed' && lastReply().textContent.includes('401')")
         self.fill("下一条草稿")
-        settings = ModelSettings(self.root)
         cfg = settings.config()
         assert cfg.key == "invalid-live-probe"
-        settings.vault.delete_password(settings.account(cfg.base_url), "api-key")
+        settings.save(original.base_url, original.model, original.key)
         self.click(".retry")
         self.wait("statusOfReply()==='complete' && d().value === '下一条草稿'")
         print("Restart context, original image, live tool action, cancellation, 401 and original-turn retry passed", flush=True)
@@ -123,11 +125,15 @@ if __name__ == "__main__":
     if len(sys.argv) == 4:
         launch(Path(sys.argv[1]), sys.argv[2], sys.argv[3])
     else:
+        source = ModelSettings(default_data_dir()).config()
+        if not (source.base_url and source.model and source.key):
+            raise SystemExit("请先在默认工作区的模型设置中保存端点、模型名和 API Key。")
         with TemporaryDirectory() as directory:
             settings = ModelSettings(Path(directory))
-            account = settings.account(settings.config().base_url)
+            account = settings.account(source.base_url)
             marker = "TM" + secrets.token_hex(3)
             try:
+                settings.save(source.base_url, source.model, source.key)
                 for phase in ("first", "second", "verify"):
                     subprocess.run([sys.executable, __file__, directory, phase, marker], check=True, timeout=300)
             finally:

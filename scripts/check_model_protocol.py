@@ -80,7 +80,8 @@ def wait(predicate):
 
 def check(root, server, other):
     bridge = DesktopBridge(SessionStore(initialize_data_dir(root) / "sessions"))
-    cfg = ModelSettings(root, root / "empty.env")
+    cfg = ModelSettings(root)
+    assert not any((cfg.config().base_url, cfg.config().model, cfg.config().key))
     bridge._settings = cfg
     key = "test-marker-not-a-paid-key"
     accounts = [cfg.account(s.url) for s in (server, other)]

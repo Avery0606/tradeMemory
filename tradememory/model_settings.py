@@ -7,7 +7,6 @@ from tempfile import NamedTemporaryFile
 from threading import RLock
 from urllib.parse import urlsplit, urlunsplit
 
-from dotenv import dotenv_values
 from keyring.backends.Windows import WinVaultKeyring
 
 
@@ -36,10 +35,8 @@ class ModelConfig:
 
 
 class ModelSettings:
-    def __init__(self, root: Path, env_file: Path | None = None):
+    def __init__(self, root: Path):
         self.path = root / "settings.json"
-        self.env = dotenv_values(env_file or Path(__file__).resolve().parents[1] / ".env",
-                                 interpolate=False, encoding="utf-8-sig")
         self.vault = WinVaultKeyring()
         self.lock = RLock()
 
@@ -50,15 +47,12 @@ class ModelSettings:
     def config(self):
         with self.lock:
             data = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
-            raw = data.get("base_url", self.env.get("OPENAI_BASE_URL") or "")
-            model = data.get("model", self.env.get("OPENAI_MODEL") or "")
+            raw = data.get("base_url", "")
+            model = data.get("model", "")
             if not raw:
                 return ModelConfig("", model, "")
             url = endpoint(raw)
             key = self.vault.get_password(self.account(url), "api-key")
-            fallback = self.env.get("OPENAI_BASE_URL")
-            if not key and fallback and endpoint(fallback) == url:
-                key = self.env.get("OPENAI_API_KEY")
             return ModelConfig(url, model, key or "")
 
     def save(self, raw, model, key):
