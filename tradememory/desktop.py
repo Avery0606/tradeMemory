@@ -1,12 +1,22 @@
 from pathlib import Path
 
 import webview
+from dotenv import dotenv_values
 from .conversations import Conversations
 from .sessions import SessionStore
 from .storage import default_data_dir, initialize_data_dir
 
 
 class DesktopBridge(Conversations):
+    def __init__(self, store: SessionStore):
+        super().__init__(store)
+        env_file = Path(__file__).resolve().parents[1] / ".env"
+        values = dotenv_values(env_file, interpolate=False, encoding="utf-8-sig")
+        self._model_config = {
+            key: values.get(key) or ""
+            for key in ("OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL")
+        }
+
     def echo(self, value: str) -> str:
         return value
 

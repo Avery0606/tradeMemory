@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "tradememory"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["pywebview>=6,<7", "Pillow>=11"]
+dependencies = ["pywebview>=6,<7", "Pillow>=11", "python-dotenv>=1,<2"]
 
 [project.scripts]
 tradememory = "tradememory.__main__:main"
