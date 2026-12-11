@@ -74,7 +74,7 @@ def verify(window: webview.Window) -> None:
 
 
 def main(directory: Path) -> None:
-    window = create_window(directory)
+    window = create_window(directory, sample=True)
     errors = []
     finished = Event()
 

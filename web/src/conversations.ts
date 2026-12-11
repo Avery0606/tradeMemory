@@ -7,11 +7,15 @@ export interface Material {
 }
 interface UserMessage { id?: string; turn: string; text: string; attachments?: Material[] }
 export interface Reply {
+  model?: string
   turn: string; attempt: string; text: string; status: Status; error?: string
   actions: { name: string; status: Status; result: string }[]
 }
 export interface Turn { user: UserMessage; reply: Reply }
 interface Api {
+  model_settings(): Promise<ModelSettings>
+  save_model_settings(url: string, model: string, key: string): Promise<ModelSettings | {error: string}>
+  probe_model(kind: string): Promise<{ok: boolean; message: string}>
   echo(value: string): Promise<string>
   list_sessions(): Promise<Summary[]>
   create_session(): Promise<Summary>
@@ -23,6 +27,7 @@ interface Api {
   stop(id: string, turn: string, attempt: string): Promise<Reply>
   retry(id: string, turn: string): Promise<Reply>
 }
+export interface ModelSettings { base_url: string; model: string; has_key: boolean }
 declare global {
   interface Window { pywebview?: { api?: Api } }
 }

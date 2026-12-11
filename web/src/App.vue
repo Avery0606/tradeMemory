@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import BridgeProbe from './BridgeProbe.vue'
+import ModelSettings from './ModelSettings.vue'
 import MaterialCard from './MaterialCard.vue'
 import MaterialViewer from './MaterialViewer.vue'
 import { useConversations, type Status } from './conversations'
 
 const { summaries, active, view, ready, error, failNext, running, selected, choose, create, send, control, importFiles } = useConversations()
+const hasModelSettings = computed(() => ready.value && typeof window.pywebview?.api?.model_settings === 'function')
 const picker = ref<HTMLInputElement>()
 const viewer = ref<InstanceType<typeof MaterialViewer>>()
 let pickerSession = ''
@@ -149,6 +151,7 @@ onUnmounted(() => {
       </nav>
       <footer>
         <span class="workspace-label">个人工作区</span>
+        <ModelSettings v-if="hasModelSettings"/>
         <BridgeProbe><label v-if="ready" class="simulate"><input v-model="failNext" type="checkbox">模拟下一次请求失败</label></BridgeProbe>
       </footer>
     </aside>
@@ -177,7 +180,7 @@ onUnmounted(() => {
               </div>
             </div>
             <div class="reply" :data-status="t.reply.status">
-              <header><strong>示例回复</strong>
+              <header><strong>{{ t.reply.model || '示例回复' }}</strong>
                 <button @click="inspect(t.user.turn)" :aria-pressed="selected?.user.turn === t.user.turn">本轮动作 ↗</button>
               </header>
               <p class="reply-text">{{ t.reply.text }}</p>

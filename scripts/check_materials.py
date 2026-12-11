@@ -159,7 +159,7 @@ class MaterialCheck(DesktopCheck):
 
 
 def launch(root, phase):
-    window = create_window(root)
+    window = create_window(root, sample=True)
     failures = []
     completed = []
 

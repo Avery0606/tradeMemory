@@ -1,4 +1,4 @@
-"""Drive the chapter-two sample reply through the desktop bridge."""
+"""Shared session, attachment and reply lifecycle for the desktop bridge."""
 
 from copy import deepcopy
 from threading import RLock, Timer
@@ -81,41 +81,11 @@ class Conversations:
                     return self._start(session, item["user"], False)
             raise ValueError("该轮无法重试。")
 
+    def echo(self, value: str) -> str:
+        return value
+
     def _start(self, session: str, user: dict, fail: bool) -> dict:
-        reply = new_reply(user["turn"])
-        reply["actions"].append({"name": "读取本轮消息", "status": "running", "result": ""})
-        self._active[session] = reply
-        self._schedule(session, reply["attempt"], user["text"], fail, 0)
-        return deepcopy(reply)
-
-    def _schedule(self, session: str, attempt: str, text: str, fail: bool, step: int) -> None:
-        timer = Timer(0.7, self._advance, args=(session, attempt, text, fail, step))
-        timer.daemon = True
-        timer.start()
-
-    def _advance(self, session: str, attempt: str, text: str, fail: bool, step: int) -> None:
-        with self._lock:
-            reply = self._active.get(session)
-            if not reply or reply["attempt"] != attempt or reply["status"] != "running":
-                return
-            actions = reply["actions"]
-            if step == 0:
-                actions[0].update(status="complete", result=" ".join(text.split())[:48])
-                actions.append({"name": "生成示例回复", "status": "running", "result": ""})
-                reply["text"] = "已收到你的交易观察。"
-            elif fail:
-                actions[-1].update(status="failed", result="模拟请求失败")
-                reply["error"] = "示例请求失败，可重试本轮。"
-                self._finish(session, reply, "failed")
-                return
-            elif step == 1:
-                reply["text"] += "消息已保存到本地会话。"
-            else:
-                reply["text"] += "你可以接着补充当时的想法。"
-                actions[-1].update(status="complete", result="已生成三段示例文本")
-                self._finish(session, reply, "complete")
-                return
-            self._schedule(session, attempt, text, fail, step + 1)
+        raise NotImplementedError
 
     def _finish(self, session: str, reply: dict, status: str) -> None:
         reply["status"] = status
@@ -153,3 +123,41 @@ class Conversations:
                         action.update(status="stopped", result="已停止")
                 self._finish(session, reply, "stopped")
             return self.reply_state(session, turn)
+
+
+class SampleConversations(Conversations):
+    def _start(self, session: str, user: dict, fail: bool) -> dict:
+        reply = new_reply(user["turn"])
+        reply["actions"].append({"name": "读取本轮消息", "status": "running", "result": ""})
+        self._active[session] = reply
+        self._schedule(session, reply["attempt"], user["text"], fail, 0)
+        return deepcopy(reply)
+
+    def _schedule(self, session: str, attempt: str, text: str, fail: bool, step: int) -> None:
+        timer = Timer(0.7, self._advance, args=(session, attempt, text, fail, step))
+        timer.daemon = True
+        timer.start()
+
+    def _advance(self, session: str, attempt: str, text: str, fail: bool, step: int) -> None:
+        with self._lock:
+            reply = self._active.get(session)
+            if not reply or reply["attempt"] != attempt or reply["status"] != "running":
+                return
+            actions = reply["actions"]
+            if step == 0:
+                actions[0].update(status="complete", result=" ".join(text.split())[:48])
+                actions.append({"name": "生成示例回复", "status": "running", "result": ""})
+                reply["text"] = "已收到你的交易观察。"
+            elif fail:
+                actions[-1].update(status="failed", result="模拟请求失败")
+                reply["error"] = "示例请求失败，可重试本轮。"
+                self._finish(session, reply, "failed")
+                return
+            elif step == 1:
+                reply["text"] += "消息已保存到本地会话。"
+            else:
+                reply["text"] += "你可以接着补充当时的想法。"
+                actions[-1].update(status="complete", result="已生成三段示例文本")
+                self._finish(session, reply, "complete")
+                return
+            self._schedule(session, attempt, text, fail, step + 1)
