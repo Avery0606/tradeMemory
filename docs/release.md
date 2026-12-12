@@ -14,7 +14,7 @@
 
 ## 发布步骤
 
-1. 在 [pyproject.toml](../pyproject.toml) 设置 `[project].version`，使用三段数字。首次发布可沿用尚未发布的 `0.1.4`。之后每次递增，避免复用已分发的 MSI 版本号。
+1. 在 [pyproject.toml](../pyproject.toml) 设置 `[project].version`，使用三段数字。每次发布递增版本号，避免复用已分发的 MSI 版本号。
 2. 按[开发手册](development.md)完成本地回归，将工作流、源码、测试和版本号一起合入远程 `main`。检查提交内容，排除个人工作区、凭据与构建产物。
 3. 在仓库根目录执行以下 PowerShell 命令。最后一条会触发正式发布。普通分支推送不会发布。
 
@@ -37,7 +37,7 @@
 ```
 
 4. 在 Actions 查看 **Windows release**。Windows 任务校验标签与项目版本，运行规则、收盘复盘和布局检查，构建 MSI 与便携版 EXE，并从 MSI 解包验证首次启动和重启。构建或检查失败会阻止发布。
-5. 发布任务生成 SHA256 校验文件和 GitHub 更新说明。打开[最新版](https://github.com/Avery0606/tradeMemory/releases/latest)，检查标签、说明和 Assets 下的三个文件。以首版为例，用户应能下载 `TradeMemory-0.1.4-x64.msi`、`TradeMemory.exe` 和 `SHA256SUMS.txt`。下载后可用 `Get-FileHash .\TradeMemory-0.1.4-x64.msi -Algorithm SHA256` 核对摘要。
+5. 发布任务生成 SHA256 校验文件和 GitHub 更新说明。打开[最新版](https://github.com/Avery0606/tradeMemory/releases/latest)，检查标签、说明和 Assets 下的三个文件。以 `v0.1.5` 为例，用户应能下载 `TradeMemory-0.1.5-x64.msi`、`TradeMemory.exe` 和 `SHA256SUMS.txt`。下载后可用 `Get-FileHash .\TradeMemory-0.1.5-x64.msi -Algorithm SHA256` 核对摘要。
 
 ## 发布失败
 

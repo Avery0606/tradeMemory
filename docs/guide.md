@@ -6,7 +6,7 @@
 
 ## 使用本地构建的安装包
 
-需要 Windows x64 和 Microsoft Edge WebView2 Runtime。双击 `dist/TradeMemory-0.1.4-x64.msi` 安装到当前用户，从开始菜单打开 TradeMemory；也可以直接运行同目录中的便携版 `TradeMemory.exe`。首次启动在侧栏“设置 → 模型与服务商”填写端点、模型名和 API Key。会话、截图和文档默认保存在 `%LOCALAPPDATA%\TradeMemory`，安装和卸载仅管理程序文件与快捷方式。
+需要 Windows x64 和 Microsoft Edge WebView2 Runtime。双击 `dist/TradeMemory-0.1.5-x64.msi` 安装到当前用户，从开始菜单打开 TradeMemory；也可以直接运行同目录中的便携版 `TradeMemory.exe`。首次启动在侧栏“设置 → 模型与服务商”填写端点、模型名和 API Key。会话、截图和文档默认保存在 `%LOCALAPPDATA%\TradeMemory`，安装和卸载仅管理程序文件与快捷方式。
 
 从源码运行请参阅[快速开始](../README.md#快速开始)。
 
