@@ -17,9 +17,10 @@ from ..runs import Run, RunIndex, current_run, overview, records, restore_text_o
 
 
 class DesktopBridge(MemoryApi, Conversations):
-    def __init__(self, store: SessionStore):
+    def __init__(self, store: SessionStore, location=None):
         super().__init__(store)
-        self._settings = ModelSettings(store.directory.parent)
+        self._location = location
+        self._settings = ModelSettings(store.directory.parent, location.original if location else None)
         self._workers = {}
         self._runs = {}
         self._pending = {}
@@ -28,6 +29,32 @@ class DesktopBridge(MemoryApi, Conversations):
         self._journal = Journal(store, self._materials)
         self._memory = Memory(self._files)
         self._archive = Archive(self)
+
+    def storage_location(self):
+        loc = self._location
+        return dict(root=str(self._store.directory.parent), enabled=bool(loc),
+                    pending=str(loc.pending) if loc and loc.pending else "",
+                    notice=loc.notice if loc else "启动参数指定了工作区，无法在此更改。")
+
+    def change_location(self, cancel):
+        from pathlib import Path
+        import webview
+
+        if not self._location or type(cancel) is not bool:
+            return self.storage_location()
+        try:
+            if cancel:
+                self._location.schedule(None)
+            else:
+                selection = self._window.create_file_dialog(webview.FileDialog.FOLDER)
+                if selection:
+                    self._location.schedule(Path(selection[0]))
+                else:
+                    return self.storage_location()
+            self._location.notice = ""
+        except OSError as exc:
+            return {**self.storage_location(), "notice": str(exc)}
+        return self.storage_location()
 
     def get_session(self, session):
         result = super().get_session(session)

@@ -23,6 +23,9 @@ with TemporaryDirectory() as folder, sync_playwright() as driver:
       open_version:async id=>({id,content:'# 我的交易策略\\n'+(id==='two'?'等待确认':'先观察')}),
       strategy_diff:async()=>[{kind:'修改',before:'先观察',after:'等待确认'}],
       decide_strategy:async(op,base,target)=>{window.restore=[op,base,target];return {ok:true}},
+      versions:async()=>[],
+      storage_location:async()=>({root:'C:/TradeMemory',enabled:true,pending:'',notice:''}),
+      change_location:async cancel=>({root:'C:/TradeMemory',enabled:true,pending:cancel?'':'D:/'+'资料'.repeat(50),notice:''}),
       memory_status:async()=>({auto:false,pending:3,materials:1}),
       archive_memory:async()=>({running:false,completed:3,total:3,pending:0,materials:0}),
       auto_memory:async auto=>({auto,pending:3,materials:1}),
@@ -74,6 +77,12 @@ with TemporaryDirectory() as folder, sync_playwright() as driver:
             page.locator('#nav-toggle').click()
         page.locator('#model-settings').click()
         check(f'settings{width}')
+        page.locator('[data-tab=data]').click()
+        page.get_by_role('button',name='选择文件夹').click()
+        page.get_by_text('关闭所有窗口后重新启动',exact=False).wait_for()
+        check(f'storage{width}')
+        page.get_by_role('button',name='取消迁移').click()
+        page.get_by_role('button',name='选择文件夹').wait_for()
         page.locator('[data-tab=memory]').click()
         page.locator('.memory-options input').check()
         page.locator('.memory-options .primary').click()

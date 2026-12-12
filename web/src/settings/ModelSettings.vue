@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { api, type Profiles } from '../bridge'
+import { api, type Profiles, type StorageLocation } from '../bridge'
 import { computed, nextTick, ref } from 'vue'
 import { Brain, Activity, Check, HardDrive, Palette, Server, Settings, SlidersHorizontal, X } from 'lucide-vue-next'
 import IconButton from '../ui/IconButton.vue'
@@ -46,12 +46,25 @@ async function approvalMode(event?: Event) {
     if (selector) selector.value = mode.value
   } finally { updatingMode.value = false }
 }
+const location = ref<StorageLocation>()
+const choosing = ref(false)
+const locationError = ref('')
+async function changeLocation(cancel: boolean) {
+  choosing.value = true
+  locationError.value = ''
+  try { location.value = await api().change_location(cancel) }
+  catch { locationError.value = '无法更改位置，请重试。' }
+  finally { choosing.value = false }
+}
 async function loadStorage() {
   if (loading.value) return
   loading.value = true
   storage.value = undefined
   try {
-    const [sessions, versions] = await Promise.all([api().list_sessions(), api().versions()])
+    const [sessions, versions, current] = await Promise.all([
+      api().list_sessions(), api().versions(), api().storage_location()
+    ])
+    location.value = current
     storage.value = { sessions: sessions.length, versions: versions.length }
   } catch { /* Show an explicit retry instead of empty counts. */ }
   finally { loading.value = false }
@@ -149,8 +162,20 @@ defineExpose({ open })
               </template>
               <p v-else-if="loading">正在读取本地数据…</p>
               <p v-else role="alert">读取失败。 <button class="outline" @click="loadStorage">重试</button></p>
-              <h3>存储与保留</h3>
-              <p>会话、原件和交易规则保存在此设备。默认数据目录为 <code>%LOCALAPPDATA%\TradeMemory</code>。</p>
+              <template v-if="location">
+                <h3>存储位置</h3>
+                <div class="path">{{ location.root }}</div>
+                <p>会话、附件、复盘、策略和记忆保存在一起。记忆库位于此目录下的 .trade-state/memory.sqlite3。</p>
+                <template v-if="location.enabled">
+                  <p v-if="location.pending" role="status" class="path">关闭所有窗口后重新启动，将自动迁移至 {{ location.pending }}</p>
+                  <p v-else>请选择专用的本地空文件夹。下次启动时自动迁移，校验通过后清理原文件。</p>
+                  <button class="outline" :disabled="choosing" @click="changeLocation(!!location.pending)">
+                    {{ location.pending ? '取消迁移' : '选择文件夹' }}
+                  </button>
+                </template>
+                <p v-if="locationError || location.notice" role="status" class="path">{{ locationError || location.notice }}</p>
+              </template>
+              <h3>数据保留</h3>
               <p>可在侧栏会话菜单中删除对话。删除前会列出具体影响，文档引用的原始消息和附件会保留。</p>
               <h3>发送给模型的数据</h3>
               <p>每轮对话会将生效交易系统的完整正文发送到所选端点。提交前请检查消息及附件中的敏感信息。</p>
@@ -209,6 +234,7 @@ kbd, .options { display: flex; padding: 3px; border-radius: 9px; background: var
 kbd { border-radius: 5px; padding: 3px 6px; font-family: inherit }
 .options button { display: flex; align-items: center; gap: 4px; padding: 6px 10px; font-size: 13px; color: var(--muted); border-radius: 7px }
 .options button[aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px #30240f11 }
+.path { overflow-wrap: anywhere; user-select: text }
 .preview { margin: 20px 0; padding: 20px; font-size: var(--message-size,16px); border-radius: 12px; background: var(--canvas) }
 input.toggle { appearance: none; margin: 0; padding: 3px; cursor: pointer; border: 0; width: 38px; height: 22px; background: var(--muted); border-radius: 20px; transition: background 160ms }
 .toggle::before { content: ''; display: block; border-radius: 50%; width: 16px; height: 16px; transition: transform 160ms; background: white }

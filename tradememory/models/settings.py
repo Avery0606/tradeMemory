@@ -43,13 +43,14 @@ class ModelConfig:
 
 
 class ModelSettings:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, credential_root: Path | None = None):
+        self.credential_path = (credential_root or root) / "settings.json"
         self.path = root / "settings.json"
         self.vault = WinVaultKeyring()
         self.lock = RLock()
 
     def account(self, url):
-        identity = str(self.path.resolve()).casefold() + "\n" + url
+        identity = str(self.credential_path.resolve()).casefold() + "\n" + url
         return "TradeMemory/" + digest(identity.encode())
 
     def _load(self):

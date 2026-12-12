@@ -34,7 +34,7 @@ Python 启动桌面程序，WebView2 加载本地 Vue 构建产物。界面通�
 .\.venv\Scripts\python.exe -m pip install -e ".[test]"
 npm --prefix web run build
 if ($LASTEXITCODE) { throw "前端构建失败" }
-foreach ($name in 'layout','desktop','conversations','materials','model_protocol','rules','approval_desktop','judgments','close_reviews','journal','memory','memory_desktop','observability','remaining') {
+foreach ($name in 'layout','location','desktop','conversations','materials','model_protocol','rules','approval_desktop','judgments','close_reviews','journal','memory','memory_desktop','observability','remaining') {
     .\.venv\Scripts\python.exe "tests/check_$name.py"
     if ($LASTEXITCODE) { throw "验收失败 $name" }
 }
@@ -42,6 +42,7 @@ foreach ($name in 'layout','desktop','conversations','materials','model_protocol
 
 | 检查 | 覆盖内容 |
 | --- | --- |
+| `location` | 临时工作区迁移、取消、多窗口、校验回退、记忆库、凭据关联和离线保护 |
 | `layout`、`desktop` | 四种窗口宽度、键盘交互、桌面通信、滚动和侧栏。设置 `TRADEMEMORY_SCREENSHOTS` 可保留截图 |
 | `conversations`、`materials` | 重启、草稿、并发回复、停止和重试、拖放、粘贴及附件原件 |
 | `model_protocol`、`observability` | 模型协议、凭据隔离、档位切换、计时、用量和索引 |

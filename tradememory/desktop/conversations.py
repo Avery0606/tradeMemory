@@ -173,6 +173,12 @@ class Conversations:
 
 
 class SampleConversations(Conversations):
+    def storage_location(self):
+        return dict(root=str(self._store.directory.parent), enabled=False, pending="", notice="示例模式")
+
+    def change_location(self, cancel):
+        return self.storage_location()
+
     def strategy_state(self):
         return dict(current=dict(path="", content="", version=""), versions=[], proposal=None)
 

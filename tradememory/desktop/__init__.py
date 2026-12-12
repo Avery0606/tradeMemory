@@ -10,12 +10,12 @@ from .bridge import DesktopBridge
 from .conversations import SampleConversations
 
 
-def create_window(data_dir: Path | None = None, *, sample=False) -> webview.Window:
+def create_window(data_dir: Path | None = None, *, sample=False, location=None) -> webview.Window:
     entry = Path(__file__).resolve().parents[2] / "web" / "dist" / "index.html"
     if not entry.is_file():
         raise FileNotFoundError("Frontend build missing. Run npm --prefix web run build first.")
-    bridge = (SampleConversations if sample else DesktopBridge)(
-        SessionStore(initialize_data_dir(data_dir or default_data_dir()) / "sessions"))
+    store = SessionStore(initialize_data_dir(data_dir or default_data_dir()) / "sessions")
+    bridge = SampleConversations(store) if sample else DesktopBridge(store, location)
     window = webview.create_window(
         "TradeMemory",
         str(entry),
@@ -26,11 +26,12 @@ def create_window(data_dir: Path | None = None, *, sample=False) -> webview.Wind
         min_size=(560, 420),
     )
     if not sample:
+        bridge._window = window
         Thread(target=bridge._archive.schedule, daemon=True).start()
         window.events.closed += bridge._shutdown
     return window
 
 
-def run_desktop(data_dir: Path) -> None:
-    create_window(data_dir)
+def run_desktop(data_dir: Path, location=None) -> None:
+    create_window(data_dir, location=location)
     webview.start(gui="edgechromium")

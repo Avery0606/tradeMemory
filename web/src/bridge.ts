@@ -83,7 +83,10 @@ export interface Reply {
   actions: (Action & { trades?:TradeLink[]; text_offset?:number; trade_id?:string; base?: string; version?: string; source?: string; line?: number; risk?: string; status: Status | "waiting"; result: string })[]
 }
 export interface Turn { user: UserMessage; reply: Reply }
+export interface StorageLocation { root:string; enabled:boolean; pending:string; notice:string }
 interface Api {
+  storage_location():Promise<StorageLocation>
+  change_location(cancel:boolean):Promise<StorageLocation>
   memory_status():Promise<ArchiveState>
   archive_memory(session:string):Promise<ArchiveState>
   auto_memory(enabled:boolean):Promise<ArchiveState>
