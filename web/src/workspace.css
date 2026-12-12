@@ -150,3 +150,25 @@ h1 { font-size: 20px; letter-spacing: -.035em; }
   .topbar { padding: 0 16px; }
   .compose-wrap { padding-inline: 16px; }
 }
+button { transition: background-color .14s, color .14s, transform .14s; }
+button:enabled:active { transform: translateY(1px); }
+.outline { background: transparent; border-color: transparent; border-radius: 8px; }
+.new-chat { background: var(--surface); width:100%; }
+.send { border-radius: 14px; padding-inline: 16px; }
+#composer { border-radius: 16px; }
+#navigation footer .icon { vertical-align: middle; }
+.message-source:focus { outline: none; }
+.messages, .source-text, .approval pre { user-select: text; }
+.turn-details { color:var(--muted); font-size:13px; margin-block: 4px 10px; }
+.turn-details summary { width:fit-content; cursor:pointer; padding-block:2px; }
+.turn-details .actions, .turn-details .sources { margin:8px 0; }
+.reply-images { display:flex; flex-wrap:wrap; gap:8px; margin-block:8px; }
+.markdown { white-space: normal; overflow-wrap:anywhere; }
+.markdown > :first-child { margin-top:0; }
+.markdown > :last-child { margin-bottom:0; }
+.markdown p + p { margin-top:.65em; }
+.markdown pre { padding:.75em; border-radius:8px; background:#ecece6; overflow:auto; }
+.markdown table { display:block; overflow-x:auto; border-collapse:collapse; }
+.markdown th, .markdown td { padding:.25em .6em; border:1px solid var(--border); }
+.material-viewer.image-dialog[open] { width:96vw; max-width:96vw; height:94vh; max-height:94vh; display:flex; flex-direction:column; }
+@media (prefers-reduced-motion:reduce) { button { transition:none; } }

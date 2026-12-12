@@ -92,8 +92,7 @@ def run(root, server):
             durable = DesktopBridge(bridge._store).get_session(sid)["turns"]
             assert durable[0]["reply"]["assessment"] == hit["assessment"]
             assert durable[1]["reply"]["assessment"] == rejected["assessment"]
-            if t.js("document.querySelector('#inspector-toggle').getAttribute('aria-expanded') === 'true'"):
-                t.click("#inspector-toggle")
+            assert not t.js("!!document.querySelector('#inspector')")
             t.click(".rule-ref")
             t.wait("document.querySelector('dialog[aria-label=文档版本] pre')?.textContent.includes('大于 100')")
             assert t.js("document.querySelector('dialog[open] mark').textContent") == "R-01"

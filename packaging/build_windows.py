@@ -38,6 +38,9 @@ def installer(version):
     msi.add_data(db, "Shortcut", [("TradeMemoryStart", "ProgramMenuFolder", "TradeMem|TradeMemory", "Application",
                                    f"[#{file_id}]", None, None, None, None, None, 1, "INSTALLDIR")])
     msi.add_data(db, "Property", [("UpgradeCode", guid("upgrade")), ("ARPNOMODIFY", "1")])
+    msi.add_data(db, "Upgrade", [(guid("upgrade"), None, version, None, 1, None, "PREVIOUSVERSIONS")])
+    msi.add_data(db, "Property", [("SecureCustomProperties", "PREVIOUSVERSIONS")])
+    db.OpenView("UPDATE `InstallExecuteSequence` SET `Sequence`=1520 WHERE `Action`='RemoveExistingProducts'").Execute(None)
     cab.commit(db)
     db.Commit()
     print(path, flush=True)
@@ -51,7 +54,7 @@ def main():
     if not args.msi_only:
         subprocess.run(["npm.cmd", "--prefix", "web", "run", "build"], cwd=ROOT, check=True)
         subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed",
-                        "--name", "TradeMemory", "--specpath", "build", "--paths", str(ROOT),
+                        "--icon", str(ROOT / "packaging/TradeMemory.ico"), "--name", "TradeMemory", "--specpath", "build", "--paths", str(ROOT),
                         "--add-data", f"{ROOT / 'web/dist'};web/dist", "--collect-all", "webview",
                         "--collect-all", "pythonnet", "--collect-all", "clr_loader",
                         "--hidden-import", "webview.platforms.winforms", "--hidden-import", "webview.platforms.edgechromium",

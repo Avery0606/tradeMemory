@@ -1,13 +1,14 @@
 """One chat attempt's prompt, file-tool dispatch and independent risk review."""
 import hashlib
 import json
+import re
 from uuid import uuid4
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .model_client import generate
-from .workspace_files import FileError
+from .workspace_files import FileError, SOURCE
 
 
 class Target(BaseModel):
@@ -40,7 +41,7 @@ FILE_TOOLS = {
     "edit": (Edit, "替换目标 Markdown 文件中唯一匹配的一段文字。"),
     "delete": (Target, "删除指定的单个 Markdown 文件，保留历史版本。"),
 }
-BASE = """你是用户的交易助手。用户要求查阅资料时可读取指定来源，明确要求建立或维护文件时才修改文件；讨论、询问、问候只用对话。
+BASE = """你叫 Traderoor，是用户的交易助手。解释交易系统时，相关规则有原图依据就引用对应的 material:附件ID。用户要求查阅资料时可读取指定来源，明确要求建立或维护文件时才修改文件；讨论、询问、问候只用对话。
 依据用户明确表达的条件写交易纪律，推测先追问。缺少的条件标为待确认。默认章节：适用范围、入场、放弃交易、
 仓位与风险、持仓与退出、典型案例与依据。已有规则纠错用局部 edit，保留编号和无关章节。规则使用稳定编号 R-01 等。复盘笔记包含摘要、标签、证据引用。
 引用消息用 message:会话ID/消息ID，引用资料用 material:附件ID，文本可加 #L行号。仅引用真实存在的来源。
@@ -58,12 +59,15 @@ class FileAgent:
         self.reply = reply
         self.config = config
         self.pinned = None
+        self.rule_materials = []
+        self.known_materials = set()
         self.denied = set()
         self.secret_values = set()
         self.inventory = []
         for item in turns:
             msg = item["user"]
             self.inventory.append(f"message:{session}/{msg['turn']}")
+            self.known_materials.update(f["id"] for f in msg.get("attachments", []))
             self.inventory.extend(f"material:{f['id']} {f['name']}" for f in msg.get("attachments", []))
             if msg["turn"] == user["turn"]:
                 break
@@ -72,6 +76,7 @@ class FileAgent:
         current = self.pinned or self.files.current()
         if self.user.get("judgment"):
             self.pinned = current
+        self.rule_materials = [m[1] for m in SOURCE.finditer(current["content"]) if m[1]]
         if current["content"].strip():
             state = ("以下是当前生效的交易系统，请据此分析；未规定的事项明确说明。\n"
                      + current["path"] + " " + current["version"] + "\n" + current["content"])
@@ -80,6 +85,21 @@ class FileAgent:
         with self.bridge._lock:
             self.reply.update(rules_version=current["version"], rules_path=current["path"], rules_id=current.get("id"))
         return BASE + "\n" + state + "\n本会话截至本轮的来源索引：\n" + "\n".join(self.inventory)
+
+    def reply_images(self, answer):
+        allowed = self.known_materials.union(self.rule_materials)
+        ids = [m[1] for m in SOURCE.finditer(answer) if m[1] in allowed]
+        if not ids and re.search(r"我的交易系统|介绍.{0,6}交易系统|总结.{0,6}交易系统", self.user["text"]):
+            ids = self.rule_materials
+        images = []
+        for uid in dict.fromkeys(ids):
+            try:
+                meta = self.files.source("material:" + uid, content=False)["material"]
+            except (OSError, ValueError, FileError, KeyError):
+                continue
+            if meta["kind"] == "image":
+                images.append(meta)
+        return images
 
     def redact(self, text):
         for value in sorted(self.secret_values, key=len, reverse=True):

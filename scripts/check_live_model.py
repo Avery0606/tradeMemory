@@ -59,7 +59,7 @@ class LiveCheck(MaterialCheck):
         self.count(1)
         self.answer("只回复图片上的数字。", image_marker)
         self.answer("请调用 get_test_token 工具并输出它返回的随机值。", "")
-        self.wait("document.querySelector('.actions').textContent.includes('get_test_token')")
+        self.wait("lastReply().querySelector('.actions')?.textContent.includes('get_test_token')")
         rows = self.read(self.js("current()"))
         tool = next(a for a in rows[-1]["actions"] if a["name"] == "get_test_token")
         assert tool["status"] == "complete" and tool["result"] in rows[-1]["text"]

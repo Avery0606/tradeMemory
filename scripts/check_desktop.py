@@ -29,10 +29,7 @@ def verify(window: webview.Window) -> None:
     wait_for("!!window.pywebview?.api?.echo && !!document.querySelector('#draft')")
     wait_for("innerWidth >= 1200")
     wait_for(visible("#navigation"))
-    wait_for(visible("#inspector"))
-    print("Desktop columns:", window.evaluate_js(
-        "['#navigation','main','#inspector'].map(s => document.querySelector(s).clientWidth)"
-    ))
+    wait_for("!document.querySelector('#inspector')")
 
     window.evaluate_js("document.querySelector('#diagnostics').open = true")
     for value in ("TradeMemory-001", "第二次回传 42"):
@@ -58,11 +55,6 @@ def verify(window: webview.Window) -> None:
     wait_for("innerWidth >= 800 && innerWidth < 1200")
     wait_for(visible("#navigation"))
     wait_for(f"!({visible('#inspector')})")
-    click("#inspector-toggle")
-    wait_for(visible("#inspector"))
-    click("#close-inspector")
-    wait_for(f"!({visible('#inspector')})")
-
     window.resize(760, 900)
     wait_for("innerWidth < 800")
     wait_for(f"!({visible('#navigation')})")

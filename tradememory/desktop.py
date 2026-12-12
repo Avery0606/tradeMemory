@@ -178,7 +178,11 @@ class DesktopBridge(Conversations):
                 await compare(agent, prior, emit)
             else:
                 messages = history(turns, reply["turn"], self._materials)
-                await generate(config, messages, emit, file_agent=agent)
+                answer = await generate(config, messages, emit, file_agent=agent)
+                images = agent.reply_images(answer)
+                with self._lock:
+                    self._check_active(session, reply)
+                    reply["source_images"] = images
             status = "complete"
         except asyncio.CancelledError:
             return
@@ -220,6 +224,7 @@ def create_window(data_dir: Path | None = None, *, sample=False) -> webview.Wind
         "TradeMemory",
         str(entry),
         js_api=bridge,
+        text_select=True,
         width=1440,
         height=900,
         min_size=(560, 420),

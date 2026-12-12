@@ -51,7 +51,7 @@ async function probe(id: string) {
 }
 </script>
 <template>
-  <button class="outline" id="model-settings" @click="open">模型设置</button>
+  <button class="icon" id="model-settings" aria-label="模型设置" title="模型设置" @click="open">⚙</button>
   <dialog ref="dialog" class="material-viewer model-settings" aria-labelledby="model-title" @close="key = ''" @keydown.esc.stop>
     <header><h2 id="model-title">模型设置</h2><button class="outline" @click="dialog?.close()">关闭</button></header>
     <form @submit.prevent="save">

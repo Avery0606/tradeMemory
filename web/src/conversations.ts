@@ -10,6 +10,7 @@ export interface Version { id: string; path: string; version: string; hash: stri
 export interface Snapshot extends Version { content: string; sources: string[] }
 export interface Approval { id: string; tool: string; path: string; preview: string; reason: string; risk: string; base: string; endpoint: string; line?: number }
 export interface Reply {
+  source_images?: Material[]
   close_review?: { base: string; note_id?: string; published?: string; judgment_version: string; refs: string[]
     changes: { kind: string; rule: string; before: string; after: string; reason: string; quote: string }[] }
   assessment?: { version_id: string; outcome: string; checks: { rule: string; status: string; evidence: string; image: string }[]; question: string }
@@ -49,7 +50,7 @@ declare global {
 }
 
 interface SessionView {
-  turns: Turn[]; judgment?: boolean; draft: string; selected: string; busy: boolean
+  turns: Turn[]; draft: string; selected: string; busy: boolean
   attachments: Material[]; importing: number; importErrors: string[]
 }
 
@@ -174,7 +175,7 @@ export function useConversations() {
     state.draft = ''
     failNext.value = false
     try {
-      const { summary, user, reply } = await api().send(id, text, fail, attachments.map(m => m.id), !!state.judgment)
+      const { summary, user, reply } = await api().send(id, text, fail, attachments.map(m => m.id), false)
       remember(summary)
       state.turns.push({ user, reply })
       state.selected = user.turn

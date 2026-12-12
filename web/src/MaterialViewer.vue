@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
+import ImagePreview from './ImagePreview.vue'
 import type { Material } from './conversations'
 
 const dialog = ref<HTMLDialogElement>()
@@ -8,7 +9,6 @@ const file = ref<Material>()
 const content = ref('')
 const error = ref('')
 const loaded = ref(false)
-const zoom = ref(false)
 const line = ref(1)
 const requestedLine = ref(1)
 const lines = computed(() => content.value.split(/\r\n|[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]/))
@@ -27,7 +27,6 @@ async function open(material: Material, event: MouseEvent | HTMLElement, targetL
   file.value = material
   loaded.value = false
   content.value = error.value = ''
-  zoom.value = false
   dialog.value?.showModal()
   try {
     const data = await window.pywebview!.api!.read_material(material.id, false)
@@ -51,14 +50,13 @@ defineExpose({ open })
 </script>
 
 <template>
-  <dialog ref="dialog" class="material-viewer" aria-labelledby="material-title" @close="closed" @keydown.esc.stop>
+  <dialog ref="dialog" class="material-viewer" :class="{ 'image-dialog': file?.kind === 'image' }" aria-labelledby="material-title" @close="closed" @keydown.esc.stop>
     <header><h2 id="material-title">{{ file?.name }}</h2>
       <button autofocus class="outline" @click="dialog?.close()">关闭</button></header>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-else-if="!loaded">正在读取原件…</p>
     <template v-else-if="file?.kind === 'image'">
-      <button class="outline" @click="zoom = !zoom">{{ zoom ? '适应窗口' : '原始尺寸' }}</button>
-      <div class="original-image"><img :src="content" :alt="file.name" :class="{ zoom }"></div>
+      <ImagePreview :src="content" :name="file.name" />
     </template>
     <template v-else>
       <form class="line-jump" @submit.prevent="locate(requestedLine)">

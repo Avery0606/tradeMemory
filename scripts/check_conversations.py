@@ -164,14 +164,14 @@ class DesktopCheck:
         fragments = ["已收到你的交易观察。", "消息已保存到本地会话。", "你可以接着补充当时的想法。"]
         for i in range(1, 4):
             expected = json.dumps("".join(fragments[:i]))
-            self.wait(f"lastReply() === sameBubble && lastReply().querySelector('.reply-text').textContent === {expected}")
+            self.wait(f"lastReply() === sameBubble && lastReply().querySelector('.reply-text').textContent.trimEnd() === {expected}")
         turn = self.js("lastReply().parentElement.dataset.turn")
         saved = [r for r in self.read(a) if r.get("role") == "assistant" and r["turn"] == turn]
         assert len(saved) == 1 and saved[0]["text"] == "".join(fragments)
         print("017 three ordered fragments, one bubble and one stored answer")
 
         self.send("后台回复 A")
-        self.wait("document.querySelector('.actions').textContent.includes('进行中')")
+        self.wait("document.querySelector('article:last-child .actions')?.textContent.includes('进行中')")
         background_turn = self.js("lastReply().parentElement.dataset.turn")
         self.select(b)
         deadline = time.monotonic() + 8
@@ -186,10 +186,10 @@ class DesktopCheck:
         self.wait("document.querySelectorAll('article').length === 2")
         self.select(a)
         print("018 late completion belongs to originating session")
-        self.click("article:first-child .reply header button")
+        self.click("article:first-child .turn-details summary")
         self.wait("document.querySelector('.actions').textContent.includes('复盘 A')")
-        self.click("article:last-child .reply header button")
-        self.wait("document.querySelector('.actions').textContent.includes('后台回复 A') && document.querySelector('.actions').textContent.includes('已完成')")
+        self.click("article:last-child .turn-details summary")
+        self.wait("document.querySelector('article:last-child .actions').textContent.includes('后台回复 A') && document.querySelector('.actions').textContent.includes('已完成')")
         print("019 independently selectable per-turn actions and results")
 
         self.send("停止测试")

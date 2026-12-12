@@ -4,7 +4,7 @@
 
 ## 使用 Windows 首版
 
-需要 Windows x64 和 Microsoft Edge WebView2 Runtime。双击 `dist/TradeMemory-0.1.0-x64.msi` 安装到当前用户，从开始菜单打开 TradeMemory；也可以直接运行同目录中的便携版 `TradeMemory.exe`。首次启动在侧栏“模型设置”填写端点、模型名和 API Key。会话、截图和文档默认保存在 `%LOCALAPPDATA%\TradeMemory`，安装和卸载仅管理程序文件与快捷方式。
+需要 Windows x64 和 Microsoft Edge WebView2 Runtime。双击 `dist/TradeMemory-0.1.1-x64.msi` 安装到当前用户，从开始菜单打开 TradeMemory；也可以直接运行同目录中的便携版 `TradeMemory.exe`。首次启动在侧栏“模型设置”填写端点、模型名和 API Key。会话、截图和文档默认保存在 `%LOCALAPPDATA%\TradeMemory`，安装和卸载仅管理程序文件与快捷方式。
 
 ## 从源码运行
 
@@ -24,13 +24,13 @@ npm --prefix web run build
 
 ## 在对话里建立交易系统
 
-新会话中可以说“帮我整理现有交易方法”，再提供截图、笔记和明确的交易条件。确认建档后，助手会提出创建 `rules/系统名/交易系统.md` 的文件操作。每轮模型请求自动带上当前生效的规则全文，勾选“按规则核对截图（固定版本）”可让同一轮分析始终沿用开始时的版本。
+新会话中可以说“帮我整理现有交易方法”，再提供截图、笔记和明确的交易条件。确认建档后，助手会提出创建 `rules/系统名/交易系统.md` 的文件操作。每轮模型请求自动带上当前生效的规则全文，截图核对自动固定本轮规则版本。
 
-在“模型设置”选择“始终询问”或“帮我审批”。默认逐次询问，切换为 AI 审批后，低风险操作可直接执行。读取工作区 `.env`、清空或删除生效主文档、恢复历史内容都需要本人批准。审批卡显示本次目标和预览，“本轮动作”保留决定和结果。“文档版本”可打开历史正文、定位原始证据，或将恢复请求放入对话草稿。
+在“模型设置”选择“始终询问”或“帮我审批”。默认逐次询问，切换为 AI 审批后，低风险操作可直接执行。读取工作区 `.env`、清空或删除生效主文档、恢复历史内容都需要本人批准。审批卡显示本次目标和预览，“工具与来源”保留决定和结果。“版本历史”可打开历史正文、定位原始证据，或将恢复请求放入对话草稿。
 
 ## 用截图核对交易规则
 
-发送行情截图并问“这笔符合入场规则吗？”，或勾选“按规则核对截图”。每项结果都能打开当时的规则版本和原图。关键数据缺失时，在原会话补图即可继续核对。追问“以前有过类似的吗？”可按本次判断的关键词检索 `reviews/` 下已发布的复盘，按工作区审批设置读取候选版本并对照相似点和差异。
+发送行情截图并问“这笔符合入场规则吗？”。每项结果都能打开当时的规则版本和原图。关键数据缺失时，在原会话补图即可继续核对。追问“以前有过类似的吗？”可按本次判断的关键词检索 `reviews/` 下已发布的复盘，按工作区审批设置读取候选版本并对照相似点和差异。
 
 ## 收盘后维护交易系统
 
@@ -42,7 +42,7 @@ npm --prefix web run build
 - **通信**　在桌面窗口的会话栏展开“连接诊断”，输入任意文本并点击“测试连接”，查看 Python 的原样回传。
 - **联调验收**　构建前端后运行 `.\.venv\Scripts\python.exe scripts/check_desktop.py`。脚本打开实际桌面窗口，验证两次通信、长内容滚动和侧栏收折，然后关闭窗口。
 - **会话验收**　运行 `.\.venv\Scripts\python.exe scripts/check_conversations.py`，脚本用同一个临时工作区启动三次桌面应用，按编号输出第二章的验证结果。手动体验重试时，在侧栏“连接诊断”中勾选“模拟下一次请求失败”，再发送文本。
-- **附件验收**　运行 `.\.venv\Scripts\python.exe scripts/check_materials.py`，检查选择文件、拖入、粘贴、附件草稿和原件回读。打开回复的“本轮动作”，可定位原始消息；文本附件的示例引用指向最后一个非空行，也可在查看器输入其他行号。
+- **附件验收**　运行 `.\.venv\Scripts\python.exe scripts/check_materials.py`，检查选择文件、拖入、粘贴、附件草稿和原件回读。打开回复的“工具与来源”，可定位原始消息；文本附件的示例引用指向最后一个非空行，也可在查看器输入其他行号。
 - **模型验收**　运行 `.\.venv\Scripts\python.exe scripts/check_model_protocol.py` 在本机验证协议、异常和取消。运行 `.\.venv\Scripts\python.exe scripts/check_live_model.py` 会向默认工作区模型设置中的真实端点发送合成消息和测试图，使用临时工作区验证重启续聊、工具调用及失败重试。
 
 - **交易系统验收**　运行 `scripts/check_rules.py` 验证权限、冲突和中断恢复。运行 `scripts/check_live_rules.py` 用已保存的模型配置，在临时工作区通过真实桌面窗口读图建档、审批并重启问答。运行 `scripts/check_approval_desktop.py` 在桌面上对照两种模式的审批卡、纠错、拒绝及重新提交。三个脚本均使用项目虚拟环境的 Python。
@@ -55,7 +55,7 @@ npm --prefix web run build
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -e ".[release]"
 .\.venv\Scripts\python.exe packaging/build_windows.py
-.\.venv\Scripts\python.exe scripts/check_release.py dist/TradeMemory-0.1.0-x64.msi
+.\.venv\Scripts\python.exe scripts/check_release.py dist/TradeMemory-0.1.1-x64.msi
 ```
 
 验收脚本从 MSI 提取程序，在临时工作区通过真实窗口验证首次和再次使用。加 `--install` 会在本机尚未安装同一产品时，临时执行当前用户安装，验证开始菜单入口并卸载。桌面进程仅保留 Windows 系统目录的 PATH。模型协议由本机受控端点提供。真实模型的收盘复盘可单独用 `scripts/check_close_reviews.py --live` 验证。

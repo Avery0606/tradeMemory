@@ -137,6 +137,15 @@ class MaterialCheck(DesktopCheck):
         print("027 image-only message and original attachment ID survive retry and restart")
         dimensions = self.js("(()=>{const e=document.querySelector('.original-image img');return [e.width,e.height,e.naturalWidth,e.naturalHeight]})()")
         assert dimensions[0] == 4 * dimensions[1] and dimensions[2:] == [480, 120]
+        self.js("const stage=document.querySelector('.original-image'); for(let i=0;i<12;i++)stage.dispatchEvent(new WheelEvent('wheel',{deltaY:-100,clientX:innerWidth/2,clientY:innerHeight/2,bubbles:true,cancelable:true}))")
+        self.wait("parseInt(document.querySelector('.zoom-tools output').textContent)>100")
+        self.js("window.beforePan=document.querySelector('.original-image img').style.transform")
+        point = self.js("(()=>{const r=document.querySelector('.original-image').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()")
+        x, y = point
+        self.cdp("Input.dispatchMouseEvent", type="mousePressed", x=x, y=y, button="left", buttons=1, clickCount=1)
+        self.cdp("Input.dispatchMouseEvent", type="mouseMoved", x=x+50, y=y+40, buttons=1)
+        self.cdp("Input.dispatchMouseEvent", type="mouseReleased", x=x+50, y=y+40, button="left")
+        self.wait("document.querySelector('.original-image img').style.transform!==beforePan")
         self.key("Escape", 27)
         self.wait("!document.querySelector('dialog').open && document.activeElement.matches('.open-material')")
         self.click(button)
@@ -145,15 +154,15 @@ class MaterialCheck(DesktopCheck):
         print("028 original image ratio, Escape, close button and focus restoration")
 
         self.select(a)
-        self.click("article:first-child .reply header button")
+        self.click("article:first-child .turn-details summary")
         self.click(f'.source-link[data-material="{txt}"]')
         self.wait("document.querySelector('mark')?.dataset.line === '3' && document.querySelector('mark').textContent === '相同片段'")
         self.wait("document.querySelector('mark').previousElementSibling.textContent.includes('相同片段')")
         self.click("dialog header button")
         for child in ("first-child", "last-child"):
             message_id = self.js(f"document.querySelector('article:{child} .message-source').id")
-            self.click(f"article:{child} .reply header button")
-            self.click(".message-link")
+            self.click(f"article:{child} .turn-details summary")
+            self.click(f"article:{child} .message-link")
             self.wait(f"document.activeElement.id === {json.dumps(message_id)}")
         print("029 exact source line and stable IDs distinguish identical messages")
 
