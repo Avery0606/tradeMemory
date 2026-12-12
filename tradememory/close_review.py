@@ -74,6 +74,7 @@ async def close_trade(agent, prior, emit):
             uid = material["id"]
             ref = "material:" + uid
             refs.append(ref)
+            emit("action", {"id": uid, "name": "读取收盘资料", "source": ref, "status": "running", "result": ""})
             data = bridge._materials.read(uid, False)
             if material["kind"] == "image":
                 parts.extend([{"type": "text", "text": ref}, {"type": "image_url", "image_url": {"url": data}}])

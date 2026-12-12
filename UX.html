@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="zh-CN" data-type="software">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <meta name="description" content="TradeMemory 桌面端交互原型">
+  <title>TradeMemory · 交易工作区</title>
+  <style>
+:root {
+  color-scheme:light; --canvas:#f7f7f4; --rail:#eeeee9; --paper:#fffffb; --soft:#efefe8;
+  --ink:#26251e; --muted:#626155; --line:#ddded4; --accent:#b33a0a; --green:#24724c; --red:#ac4236;
+  font:15px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif; color:var(--ink); background:var(--canvas)
+}
+*{box-sizing:border-box}body{margin:0}button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0}button:disabled{cursor:default}button:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}[hidden]{display:none!important}
+button{transition:background .12s,transform .12s}button:active:not(:disabled){transform:translateY(1px)}.workspace{display:grid;grid-template-columns:224px minmax(0,1fr) 308px;height:100vh;height:100dvh;overflow:hidden}.workspace.no-detail{grid-template-columns:224px minmax(0,1fr)}.workspace.no-detail .inspect{display:none}
+.navpane,.inspect{min-height:0;display:flex;flex-direction:column}.navpane{background:var(--rail);border-right:1px solid var(--line);padding:0 15px}.brand{height:78px;display:flex;align-items:center;gap:12px;padding:0 7px}.brand strong{font:650 20px/1 "Segoe UI",sans-serif;letter-spacing:-.9px}.brandmark{width:29px;height:29px;background:var(--ink);border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:2px}.brandmark b{width:3px;background:#fffcf2;display:block;position:relative}.brandmark b:before{content:"";position:absolute;left:1px;top:-3px;bottom:-3px;width:1px;background:inherit}.brandmark b:nth-child(1){height:6px;top:3px}.brandmark b:nth-child(2){height:11px;top:0}.brandmark b:nth-child(3){height:7px;top:-3px}
+.new-chat,.outline{border:1px solid #cccdc0;background:var(--paper);border-radius:6px}.new-chat{text-align:left;padding:7px 12px;font-weight:600}.new-chat:hover,.outline:hover,.file-card:hover,.chip:hover{background:#e8e8df}.plus,.clip{font-size:18px;line-height:1}.navlabel,.rail-label{color:var(--muted);font-size:12px;letter-spacing:.04em}.navlabel{margin:30px 9px 9px}.navpane nav{min-height:0;overflow:auto;display:grid;align-content:start;gap:3px}.thread{width:100%;text-align:left;padding:9px 10px;display:flex;gap:8px;align-items:center;border-radius:5px;font-size:14px}.thread .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.thread svg{width:15px;flex-shrink:0}.thread:hover,.plain:hover,.icon:hover{background:var(--soft)}.thread[aria-current=page]{background:#e1e2d8;font-weight:600}.navfoot{display:flex;align-items:center;gap:8px;margin-top:auto;border-top:1px solid #d5d6ca;padding:17px 4px;color:var(--muted);font-size:13px}.navfoot button{margin-left:auto;font-size:12px;text-decoration:underline;text-underline-offset:3px}.local-dot{width:7px;height:7px;border-radius:50%;background:var(--green)}
+main{min-width:0;min-height:0;display:grid;grid-template-rows:75px minmax(0,1fr) auto}.topbar,.inspect header,dialog header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}.topbar{padding:0 26px;gap:12px}.heading-wrap{display:flex;gap:8px;align-items:center;min-width:0}.heading-text{min-width:0}.breadcrumb{font-size:12px;color:var(--muted)}.breadcrumb span{margin:0 4px;color:#8f9085}h1,h2,h3,p{margin:0}h1{font-size:20px;letter-spacing:-.035em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.outline{padding:5px 11px;font-size:13px;white-space:nowrap}.icon{width:32px;height:32px;border-radius:5px;font-size:20px}.stream{min-height:0;overflow:auto;scrollbar-gutter:stable}.stream-inner,.compose-wrap{max-width:798px;margin:0 auto;width:100%;padding-inline:clamp(20px,3vw,48px)}
+.stream-inner{padding-block:26px 8px}.stream.is-empty{display:grid;align-items:center}.empty{max-width:510px;margin:0 auto;padding:24px 12px}.empty .brandmark{width:39px;height:39px;margin-bottom:17px}.empty h2{font-size:clamp(24px,2.4vw,36px);font-weight:550;letter-spacing:-.055em}.empty p{color:var(--muted);margin:7px 0 17px}.text-link{padding:0;color:var(--accent);text-decoration:underline;text-underline-offset:3px;font-size:13px}
+.turn+.turn{margin-top:30px;padding-top:24px;border-top:1px solid var(--line)}.question{margin-left:auto;width:fit-content;max-width:88%;background:var(--soft);border:1px solid #e3e3da;border-radius:8px;padding:9px 14px;white-space:pre-wrap;overflow-wrap:anywhere}.user-files{display:grid;justify-items:end;gap:5px;margin:7px 0 0}.shot{display:block;width:min(410px,100%);overflow:hidden;background:var(--paper);border:1px solid var(--line);border-radius:7px;padding:0;text-align:left}.shot:hover{border-color:#b9b9ac}.shot-head{display:flex;justify-content:space-between;padding:6px 12px;font-size:12px;align-items:center}.chart{display:block;width:100%;height:auto}.mono,.rule-id,.metric{font:12px/1.4 Consolas,"Cascadia Mono",monospace;font-variant-numeric:tabular-nums}.shot .mono{color:var(--muted)}.actual-img{max-height:160px;max-width:100%;display:block;object-fit:contain}.reply{padding-top:17px}.byline{display:flex;align-items:center;gap:7px;font:600 13px "Segoe UI",sans-serif;margin-bottom:7px}.byline .brandmark{width:21px;height:21px;border-radius:5px}.byline time{color:var(--muted);font:11px Consolas,monospace;margin-left:3px}.byline button{margin-left:auto;color:var(--muted);font:12px/1.4 "Microsoft YaHei UI",sans-serif;padding:4px 6px;border-radius:5px}.byline button:hover{background:var(--soft)}.reply h2{font-size:23px;line-height:1.35;letter-spacing:-.04em;margin:4px 0 6px}.reply p{font-size:16px;line-height:1.65;margin:4px 0;overflow-wrap:anywhere}.reply .small,.small{font-size:13px;color:var(--muted)}.rule-list{display:grid;margin:10px 0 8px}.rule-row{display:flex;gap:10px;align-items:baseline;text-align:left;border-bottom:1px solid var(--line);padding:5px 1px;font-size:14px}.rule-row:hover{background:var(--soft)}.state{font-size:12px;font-weight:600;color:var(--green)}.bad{color:var(--red)}.rule-id{color:var(--muted);margin-left:auto}.refs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chip,.file-card{border:1px solid var(--line);background:var(--paper);border-radius:5px;text-align:left}.chip{padding:3px 8px;font-size:12px}.file-card{padding:7px 11px;font-size:13px}.diff{margin:9px 0;border-left:2px solid var(--accent);padding:3px 12px;background:var(--soft)}.diff p{font-size:14px}
+.compose-area{padding:8px 0 12px;background:var(--canvas)}#followup:empty{display:none}#followup button{color:var(--muted);font-size:13px;padding:2px 0 8px}#followup button:hover{color:var(--accent)}.composer{border:1px solid #c9cabe;background:var(--paper);border-radius:8px;padding:10px 12px 8px;box-shadow:0 2px 5px #26251e06}.composer:focus-within{border-color:#9c9788}.composer textarea{resize:none;display:block;border:0;outline:0;background:transparent;width:100%;font-size:16px;min-height:29px;max-height:100px;padding:0 2px}.composer textarea:focus-visible{outline:0}.compose-tools,.compose-note{display:flex;align-items:center;justify-content:space-between}.compose-tools{margin-top:4px}.plain{padding:3px 5px;color:var(--muted);font-size:13px;border-radius:5px}.primary{border-radius:6px;background:var(--accent);color:white;padding:5px 12px;font-size:13px;font-weight:600}.primary:disabled{background:#e4e3db;color:#737367}.compose-note{font-size:11px;color:var(--muted);padding:4px 2px 0}.attach-wrap{position:relative}.menu{position:absolute;bottom:calc(100% + 6px);left:0;z-index:3;min-width:170px;padding:5px;background:var(--paper);border:1px solid var(--line);border-radius:6px;box-shadow:0 4px 12px #24251e12}.menu button{display:block;padding:7px 9px;width:100%;text-align:left;font-size:14px}.menu button:hover{background:var(--soft)}#draft-files:not(:empty){display:flex;flex-wrap:wrap;gap:5px;margin-bottom:7px}.draft-chip{display:inline-flex;border:1px solid var(--line);border-radius:4px;max-width:100%}.draft-chip button{padding:3px 7px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.composer.dragging{outline:2px dashed var(--accent)}
+.inspect{border-left:1px solid var(--line);background:#fafaf7}.inspect header{height:75px;flex:none;padding:0 21px}.inspect h2{font-size:16px}.inspect header .icon{color:var(--muted)}#inspection{overflow:auto;padding:21px}#inspection h3{margin:20px 0 8px;font-size:13px}.log{list-style:none;padding:0;margin:13px 0 18px}.log li{position:relative;padding:0 0 17px 21px;font-size:14px}.log li:before{content:"";position:absolute;width:7px;height:7px;left:1px;top:8px;background:var(--accent);border-radius:50%;z-index:1}.log li:not(:last-child):after{content:"";position:absolute;left:4px;top:16px;bottom:-8px;width:1px;background:#d3d0c3}.log li:last-child{padding-bottom:0}.log small{display:block;color:var(--muted);font-size:12px;margin-top:2px}.rail-ref{width:100%;display:block;border:1px solid var(--line);border-radius:6px;background:var(--paper);text-align:left;padding:10px 12px;margin:6px 0}.rail-ref:hover{border-color:#acaea0}.rail-ref strong,.rail-ref small{display:block}.rail-ref strong{font-size:13px}.rail-ref small{font-size:12px;color:var(--muted);overflow-wrap:anywhere}.rail-rule{border-top:1px solid var(--line);margin-top:22px;padding-top:14px}.rail-rule button{padding:0;color:var(--accent);font-size:13px}.subtle-text{color:var(--muted);font-size:14px}
+dialog{color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:10px;width:min(640px,88vw);padding:0;max-height:85vh;overflow:auto;box-shadow:0 18px 80px #23251c33}dialog::backdrop{background:#24251e61}dialog header{padding:15px 20px;gap:10px}dialog h2{font-size:19px;overflow-wrap:anywhere}#modal-body{padding:19px 21px;overflow-wrap:anywhere}#modal-body p+p{margin-top:9px}#modal-body .chart,#modal-body img{max-width:100%;height:auto}#modal-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 Consolas,"Microsoft YaHei UI",monospace}#modal-body label{display:flex;gap:8px;align-items:center;margin:15px 0}.case-text{border-left:2px solid var(--accent);padding-left:12px}#notice{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);font-size:13px;padding:7px 12px;border-radius:6px;z-index:12}#notice:empty{display:none}.retry{margin-top:8px}.busy{color:var(--accent)}
+@media(max-width:1199px){.workspace,.workspace.no-detail{grid-template-columns:208px minmax(0,1fr)}.inspect{position:fixed;z-index:5;right:0;top:0;bottom:0;width:308px;box-shadow:-8px 0 28px #26251e13}}
+@media(max-width:799px){.workspace,.workspace.no-detail{grid-template-columns:minmax(0,1fr)}.navpane{display:none;position:fixed;z-index:6;left:0;top:0;bottom:0;width:215px;box-shadow:5px 0 20px #26251e1a}.workspace.nav-open .navpane{display:flex}.topbar{padding:0 16px}.stream-inner,.compose-wrap{padding-inline:16px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#config label{display:grid;grid-template-columns:110px 1fr;gap:12px}#config input{width:100%;border:1px solid var(--line);border-radius:5px;background:var(--canvas);padding:6px 9px}#modal-body hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+</style>
+
+</head>
+<body>
+<div class="workspace" id="app">
+  <aside class="navpane" id="navigation" aria-label="会话侧栏">
+    <div class="brand"><i class="brandmark" aria-hidden="true"><b></b><b></b><b></b></i><strong>TradeMemory</strong></div>
+    <button class="new-chat" id="new"><span class="plus">＋</span> 新对话</button>
+    <div class="navlabel">最近会话</div><nav id="threads" aria-label="会话历史"></nav>
+    <footer class="navfoot"><span class="local-dot"></span>个人工作区<button id="prefs" aria-label="原型设置">设置</button></footer>
+  </aside>
+  <main>
+    <header class="topbar"><div class="heading-wrap"><button id="nav-toggle" class="icon" aria-label="展开会话列表" hidden>☰</button><div class="heading-text"><div class="breadcrumb">个人工作区 <span>/</span> 对话</div><h1 id="title">新对话</h1></div></div><button id="inspector-toggle" class="outline" aria-controls="inspector">本轮动作</button></header>
+    <section class="stream" id="stream" aria-label="对话消息" tabindex="-1"><div class="stream-inner" id="messages"></div></section>
+    <div class="compose-area"><div class="compose-wrap">
+      <div id="followup"></div>
+      <form class="composer" id="composer"><div id="draft-files"></div>
+        <textarea rows="1" id="draft" aria-label="消息" placeholder="发一张行情截图，或说说这笔交易"></textarea>
+        <div class="compose-tools"><div class="attach-wrap"><button type="button" class="plain" id="attach" aria-expanded="false" aria-controls="attach-menu"><span class="clip" aria-hidden="true">＋</span> 附件</button>
+          <div class="menu" id="attach-menu" hidden><button type="button" id="pick">选择本地文件…</button><button type="button" id="sample">添加示例行情图</button></div>
+        </div><button id="send" class="primary" type="submit" disabled>发送 ↑</button></div>
+      </form>
+      <div class="compose-note"><span>本地交互演示</span><span>Enter 发送 · Shift + Enter 换行</span></div>
+    </div></div>
+  </main>
+  <aside class="inspect" id="inspector" aria-label="本轮动作"><header><h2>本轮动作</h2><button class="icon" id="hide-inspector" aria-label="收起本轮动作">›</button></header><div id="inspection"></div></aside>
+</div>
+<input type="file" id="file-picker" accept=".png,.jpg,.jpeg,.txt,.md" multiple hidden>
+<dialog id="detail" aria-labelledby="modal-title"><header><div><div class="breadcrumb" id="modal-kind"></div><h2 id="modal-title"></h2></div><button class="icon" id="close" aria-label="关闭">×</button></header><div id="modal-body"></div></dialog>
+<div id="notice" role="status" aria-live="polite"></div>
+<script>
+"use strict";
+
+const $ = selector => document.querySelector(selector);
+const escapeText = value => String(value ?? "").replace(/[&<>"']/g, ch =>
+  ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+const id = () => crypto.randomUUID();
+const clock = () => new Date().toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit",hour12:false});
+const brand = '<i class="brandmark" aria-hidden="true"><b></b><b></b><b></b></i>';
+const threadIcon = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M3 4h14v10H9l-4 3v-3H3z"/></svg>';
+const examples = {
+  btc:{name:"BTC_1209.png",kind:"chart",market:"BTC"},
+  lit:{name:"LIT_1117.png",kind:"chart",market:"LIT"},
+  apt:{name:"APT_1028.md",kind:"note",title:"APT 缩量反弹",text:"价格重新站回支撑区。第一根反弹 K 线没有放量，第二次回踩失守。"},
+  litNote:{name:"LIT_1117.md",kind:"note",title:"LIT 二次回踩",text:"第一次反弹后没有追。第二次回踩仍守住支撑，随后放量，反弹量为均量的 1.4 倍。"}
+};
+const rules = [
+  ["R-01","触及预设支撑区","价格触及这笔计划事先记录的支撑区。"],
+  ["R-02","收盘重新站上支撑位","用已收盘 K 线确认价格回到支撑位上方。"],
+  ["R-03","反弹量能确认","反弹成交量至少达到前 20 根已收盘 K 线平均成交量的 1.2 倍。"],
+  ["R-04","缩量后二次回踩","第一次反弹缩量时，继续观察二次回踩及其量能。"]
+];
+function session(key,title) {return {id:key,title,turns:[],draft:"",files:[],selected:null,scroll:0};}
+function exampleTurn(key,question,kind,files,time) {
+  return {id:key,question,kind,files,time,version:"1.4",status:"done",progress:3};
+}
+function initialState() {
+  const fresh=session("new","新对话"), btc=session("btc","BTC 支撑位反弹"), lit=session("lit","LIT 二次回踩记录");
+  btc.turns.push(exampleTurn("btc-first","价格又回到我画的支撑位了。这波反弹可以进吗？","reject",[examples.btc],"21:14"));
+  lit.turns.push(exampleTurn("lit-first","这是二次回踩后的图，按当时的规则，这次条件齐了吗？","accept",[examples.lit],"17:42"));
+  btc.selected="btc-first";lit.selected="lit-first";
+  return {sessions:[fresh,btc,lit],active:"new",version:"1.4",origin:null,model:"",endpoint:"",schema:1};
+}
+let state=initialState(), db=null, persistWarning=false, failNext=false;
+const fallbackKey="TradeMemory-UX-desktop-v1";
+let rightOpen=innerWidth>=1200, navOpen=false, dialogReturn=null, toastTimer=null;
+const timers=new Map();
+const current=()=>state.sessions.find(s=>s.id===state.active);
+function toast(message){$("#notice").textContent=message;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("#notice").textContent="",3300);}
+function storageProblem(){if(!persistWarning){persistWarning=true;toast("本机存储不可用，本次内容仅保留在当前窗口。");}}
+function fallbackSave(){try{localStorage.setItem(fallbackKey,JSON.stringify(state));}catch{storageProblem();}}
+function save(){
+  state.savedAt=Date.now();
+  if(!db){fallbackSave();return;}
+  try {const tx=db.transaction("work","readwrite");tx.objectStore("work").put(state,"desktop-v1");tx.onerror=()=>{db=null;fallbackSave();};}catch{db=null;fallbackSave();}
+}
+function boot(){
+  for(const s of state.sessions)for(const t of s.turns)if(t.status==="busy"){t.status="error";t.error="请求中断，可保留本轮内容重试。";}
+  if(location.hash==="#demo")state.active="btc";
+  if(!current())state.active=state.sessions[0].id;
+  render();$("#stream").scrollTop=current().scroll||0;
+  if(!current().turns.length)$("#draft").focus();
+}
+async function restore(){
+  try {
+    db=await new Promise((resolve,reject)=>{
+      const request=indexedDB.open("TradeMemory-UX-prototype",1);
+      request.onupgradeneeded=()=>request.result.createObjectStore("work");
+      request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+    });
+    const old=await new Promise((resolve,reject)=>{const r=db.transaction("work").objectStore("work").get("desktop-v1");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+    if(old?.schema===1 && old.sessions?.length)state=old;
+  }catch{db=null;}
+  try {const backup=JSON.parse(localStorage.getItem(fallbackKey));if(backup?.schema===1&&backup.sessions?.length&&(backup.savedAt||0)>(state.savedAt||0))state=backup;}catch{if(!db)storageProblem();}
+  boot();
+}
+function chart(file,large=false){
+  const lit=file.market==="LIT", points=lit?[72,68,61,52,45,33,49,42,38,53,71,81]:[85,90,75,63,69,55,47,37,44,23,19,32,28,44,42,55,51];
+  const top=30, bottom=96, width=410, right=351;
+  let marks="";
+  for(let i=0;i<4;i++){const y=top+i*22;marks+='<path d="M10 '+y+'H'+right+'" stroke="#e0e3d9"/>';}
+  for(let i=0;i<51;i++){
+    const p=(points.length-1)*i/50, idx=Math.floor(p), next=Math.min(idx+1,points.length-1);
+    const v=points[idx]+(points[next]-points[idx])*(p-idx)+Math.sin(i*2.9)*4;
+    const open=v+Math.sin(i*1.73+.8)*8;
+    const y1=bottom-open*.7,y2=bottom-v*.7,x=12+i*6.67,tone=open<=v?"#43846b":"#b87969";
+    marks+='<path d="M'+x+' '+(Math.min(y1,y2)-3)+'v'+(Math.abs(y1-y2)+6)+'" stroke="'+tone+'"/><rect x="'+(x-1.9)+'" y="'+Math.min(y1,y2)+'" width="3.8" height="'+Math.max(1.4,Math.abs(y1-y2))+'" fill="'+tone+'"/>';
+    const vol=4+Math.abs(Math.sin(i*.35)*8)+(lit&&i>38?4:0);
+    marks+='<rect x="'+(x-1.9)+'" y="'+(116-vol)+'" width="3.8" height="'+vol+'" fill="'+tone+'" opacity=".65"/>';
+  }
+  const quote=lit?"0.83":"92,740";
+  return '<svg class="chart" viewBox="0 0 '+width+' 124" role="img" aria-label="'+file.market+' 模拟一小时蜡烛图，附成交量"><rect width="410" height="124" fill="#f3f5ed"/><g font-family="Consolas,monospace" font-size="9" fill="#565d51"><text x="11" y="17">'+file.market+' / USDT  ·  1H</text><text x="316" y="17">VOL '+(lit?"1.4":"0.8")+'× MA20</text></g>'+marks+'<path d="M10 86H351" stroke="#828d70" stroke-dasharray="3 3"/><g font-family="Consolas,monospace" font-size="9" fill="#646954"><text x="356" y="44">'+quote+'</text><text x="356" y="89">'+(lit?"0.78":"92,200")+'</text></g></svg>';
+}
+function attachment(file,index,turnId){
+  const attrs='data-act="file" data-turn="'+turnId+'" data-index="'+index+'"';
+  if(file.kind==="chart" || file.kind==="image"){
+    const content=file.kind==="chart"?chart(file):'<img class="actual-img" alt="" src="'+escapeText(file.data)+'">';
+    return '<button class="shot" '+attrs+' aria-label="查看 '+escapeText(file.name)+'"><span class="shot-head"><b>'+escapeText(file.name)+'</b><span class="mono">查看原图 ↗</span></span>'+content+'</button>';
+  }
+  return '<button class="file-card" '+attrs+'>▤　'+escapeText(file.name)+' ↗</button>';
+}
+function caseButton(key,rail=false){
+  const e=examples[key];
+  return '<button class="'+(rail?"rail-ref":"chip")+'" data-act="case" data-key="'+key+'">'+(rail?'<strong>'+e.title+'</strong><small>'+e.name+' ↗</small>':e.name+' ↗')+'</button>';
+}
+function versionButton(t){return '<button class="chip" data-act="version" data-turn="'+t.id+'">规则快照 v'+t.version+' ↗</button>';}
+function matchedRules(t){
+  return rules.slice(0,3).map((r,i)=>{
+    const pass=i<2||t.kind==="accept";
+    return '<button class="rule-row" data-act="rule" data-index="'+i+'" data-turn="'+t.id+'"><span class="state '+(pass?'':'bad')+'">'+(pass?'✓ 命中':'× 违反')+'</span><span>'+r[1]+'</span><span class="rule-id">'+r[0]+' ↗</span></button>';
+  }).join("");
+}
+function turnSteps(t){
+  const read=t.files.length?"读取 "+t.files[0].name:"读取本轮对话";
+  switch(t.kind){
+    case "reject": case "accept": return [[read,"行情与成交量"],["核对交易规则","支撑位反弹 · v"+t.version],["查找相似复盘","APT 与 LIT 的两笔记录"]];
+    case "cases": return [["读取上一轮上下文","标的、支撑位与量能"],["检索相似复盘","2 条候选记录"],["引用原始笔记","APT_1028.md · LIT_1117.md"]];
+    case "update": return [[read,"本轮复盘证据"],["核对既有规则","基于 v"+t.version],["保存复盘与规则","本地演示记录"]];
+    case "import": return [[read,"保留文件原件"],["记录来源","绑定到当前消息"]];
+    default:return [[read,"核对可用证据"]];
+  }
+}
+function result(t){
+  if(t.status==="busy")return '<p class="busy" role="status">'+escapeText(turnSteps(t)[Math.min(t.progress,turnSteps(t).length-1)][0])+'…</p>';
+  if(t.status==="stopped"||t.status==="error")return '<p class="'+(t.status==="error"?"bad":"small")+'">'+escapeText(t.error||"已停止生成，本轮消息和附件已保留。")+'</p><button class="outline retry" data-act="retry" data-turn="'+t.id+'">重试本轮</button>';
+  switch(t.kind){
+    case "accept":case "reject":{
+      const accepted=t.kind==="accept";
+      return '<h2>'+(accepted?"按当时的规则，这次可以入场。":"这次先不入场。")+'</h2><p>'+(accepted?"二次回踩守住支撑，反弹量达到均量的 1.4 倍，三条规则均已满足。":"价格站回了支撑位，但反弹量只有均量的 <strong>0.8 倍</strong>，还没达到规则要求的 <strong>1.2 倍</strong>。")+'</p><div class="rule-list">'+matchedRules(t)+'</div><div class="refs">'+versionButton(t)+caseButton(accepted?"litNote":"apt")+'</div>';
+    }
+    case "cases":return '<h2>APT 那笔更接近。</h2><p>APT 同样站回支撑后缩量，第二次回踩时失守。LIT 则在二次回踩后放量，两笔的差别在反弹有没有成交量支持。</p><div class="refs">'+caseButton("apt")+caseButton("litNote")+'</div>';
+    case "update":return '<h2>这笔复盘已记下。</h2>'+(t.newVersion?'<div class="diff"><p><b>新增 R-04 · 缩量后二次回踩</b></p><p>此前只记录量能阈值。现在补充：第一次反弹缩量时，继续观察二次回踩及其量能。</p></div><p class="small">依据是你在本轮补充的观察。规则已从 v'+t.version+' 更新到 v'+t.newVersion+'。</p>':'<p>当前规则已涵盖这条观察，本轮复盘已关联到原消息。</p>')+'<div class="refs"><button class="chip" data-act="origin" data-turn="'+t.id+'">本轮复盘原文 ↗</button></div>';
+    case "import":return '<h2>资料已加入本次对话。</h2><p>点击消息里的附件可以核对原件。这份交互原型用预置行情演示读图判断。</p>';
+    case "clarify":return '<h2>还缺行情和量能依据。</h2><p>把包含成交量的截图贴过来，或补充标的、周期和反弹量。你也可以在附件菜单里添加示例行情图，走一遍规则判断。</p>';
+    default:return '<p>已收到这条消息。这个原型内置了行情判断、相似案例和事后复盘三段示例；可以沿当前对话继续体验。</p>';
+  }
+}
+function suggestion(s){
+  const t=s.turns.at(-1);if(t?.status!=="done")return "";
+  if(t.kind==="reject"||t.kind==="accept")return "以前有过类似的反弹吗？";
+  if(t.kind==="cases")return "收盘后补充：第一次反弹缩量，第二次回踩失守。帮我把这笔记下来。";
+  return "";
+}
+function renderMessages(){
+  const s=current();
+  $("#stream").classList.toggle("is-empty",!s.turns.length);
+  if(!s.turns.length){$("#messages").innerHTML='<div class="empty">'+brand+'<h2>聊聊这笔交易</h2><p>贴一张行情截图，或写下刚才的交易观察。</p><button class="text-link" data-act="demo">打开示例对话 ↗</button></div>';return;}
+  $("#messages").innerHTML=s.turns.map(t=>'<article class="turn" id="turn-'+t.id+'">'+(t.question?'<div class="question">'+escapeText(t.question)+'</div>':'')+'<div class="user-files">'+t.files.map((file,i)=>attachment(file,i,t.id)).join("")+'</div><div class="reply"><div class="byline">'+brand+' TradeMemory <time>'+escapeText(t.time)+'</time><button data-act="inspect" data-turn="'+t.id+'" aria-label="查看这条回复的动作">本轮动作 ↗</button></div>'+result(t)+'</div></article>').join("");
+}
+function renderInspector(){
+  const s=current(), t=s.turns.find(turn=>turn.id===s.selected)||s.turns.at(-1);
+  if(!t){$("#inspection").innerHTML='<p class="subtle-text">发出消息后，可以在这里查看 Agent 读取的资料、核对的规则和引用的来源。</p>';return;}
+  const steps=turnSteps(t),visible=t.status==="done"?steps:steps.slice(0,Math.min(steps.length,t.progress+1));
+  const timeline=visible.map(([label,detail],i)=>'<li>'+escapeText(label)+'<small>'+escapeText(i===t.progress&&t.status!=="done"?(t.status==="busy"?"进行中":t.status==="error"?"失败":"已停止"):detail)+'</small></li>').join("");
+  const cases=["reject","accept","cases"].includes(t.kind)&&t.status==="done";
+  $("#inspection").innerHTML='<div class="rail-label">本轮记录 · '+escapeText(t.time)+'</div><ol class="log">'+timeline+'</ol>'+(cases?'<h3>引用的复盘</h3>'+caseButton("apt",true)+caseButton("litNote",true):'')+'<div class="rail-rule"><p class="rail-label">判断时的规则</p>'+versionButton(t)+'</div>';
+}
+function renderChrome(){
+  const s=current();
+  $("#app").classList.toggle("no-detail",!rightOpen);$("#app").classList.toggle("nav-open",navOpen);
+  $("#nav-toggle").hidden=innerWidth>=800;$("#nav-toggle").setAttribute("aria-expanded",String(navOpen));
+  $("#inspector-toggle").setAttribute("aria-expanded",String(rightOpen));
+  $("#inspector-toggle").textContent=rightOpen?"收起动作栏":"本轮动作";
+  $("#title").textContent=s.title;
+  $("#threads").innerHTML=state.sessions.filter(item=>item===s||item.turns.length||item.draft||item.files.length).map(item=>'<button class="thread" data-act="thread" data-key="'+item.id+'" '+(item===s?'aria-current="page"':'')+'>'+threadIcon+'<span class="name">'+escapeText(item.title)+'</span></button>').join("");
+}
+function syncSend(){
+  const s=current(), busy=s.turns.some(t=>t.status==="busy");
+  $("#send").disabled=!busy&&!s.draft.trim()&&!s.files.length;
+  $("#send").textContent=busy?"停止 ■":"发送 ↑";
+}
+function renderDraft(){
+  const s=current();$("#draft").value=s.draft;
+  $("#draft").placeholder=s.turns.length?"继续这个对话…":"发一张行情截图，或说说这笔交易";
+  $("#draft-files").innerHTML=s.files.map((f,i)=>'<span class="draft-chip"><button type="button" data-act="draft-file" data-index="'+i+'">'+escapeText(f.name)+'</button><button type="button" data-act="remove" data-index="'+i+'" aria-label="移除 '+escapeText(f.name)+'">×</button></span>').join("");
+  const prompt=suggestion(s);
+  $("#followup").innerHTML=prompt?'<button type="button" data-act="suggest">↳　'+(s.turns.at(-1).kind==="cases"?"补充这笔交易的收盘复盘":prompt)+'</button>':"";
+  syncSend();
+}
+function render(){renderChrome();renderMessages();renderInspector();renderDraft();}
+function choose(key){
+  current().scroll=$("#stream").scrollTop;
+  state.active=key;navOpen=false;closeMenu();render();$("#stream").scrollTop=current().scroll||0;
+  if(!current().turns.length)$("#draft").focus();save();
+}
+function newSession(){
+  let s=state.sessions.find(s=>!s.turns.length&&!s.files.length&&!s.draft);
+  if(!s){s=session(id(),"新对话");state.sessions.unshift(s);}
+  choose(s.id);$("#draft").focus();
+}
+function classify(s,question,files){
+  if(/复盘|记下来|记下/.test(question)&&/二次回踩|第二次回踩/.test(question))return "update";
+  if(files.some(f=>f.kind==="chart"))return files.find(f=>f.kind==="chart").market==="LIT"?"accept":"reject";
+  if(files.length)return "import";
+  if(/类似|相似|历史|以前/.test(question)&&s.turns.some(t=>["reject","accept","cases"].includes(t.kind)&&t.status==="done"))return "cases";
+  if(/可以进|入场|支撑|反弹|判断|做多/.test(question))return "clarify";
+  return "other";
+}
+function refreshTurn(s,scroll=false){
+  if(s===current()){
+    const scroller=$("#stream"), previous=scroller.scrollTop, nearEnd=scroller.scrollHeight-scroller.clientHeight-previous<55;
+    render();
+    scroller.scrollTop=scroll||nearEnd?scroller.scrollHeight:previous;
+  }
+  save();
+}
+function run(s,t){
+  t.status="busy";t.progress=0;t.error="";s.selected=t.id;
+  const shouldFail=failNext;failNext=false;
+  refreshTurn(s,true);
+  const timer=setInterval(()=>{
+    if(shouldFail){t.status="error";t.error="演示连接中断。重试将沿用本轮消息和附件。";}
+    else if(t.progress+1<turnSteps(t).length){t.progress++;refreshTurn(s);return;}
+    else{
+      t.status="done";
+      if(t.kind==="update"&&state.version==="1.4"){t.version=state.version;t.newVersion="1.5";state.version=t.newVersion;state.origin={session:s.id,turn:t.id};}
+    }
+    clearInterval(timer);timers.delete(t.id);refreshTurn(s);
+  },600);
+  timers.set(t.id,timer);
+}
+function submit(){
+  const s=current(), running=s.turns.find(t=>t.status==="busy");
+  if(running){clearInterval(timers.get(running.id));timers.delete(running.id);running.status="stopped";refreshTurn(s);return;}
+  const question=s.draft.trim();if(!question&&!s.files.length)return;
+  const t={id:id(),question,kind:classify(s,question,s.files),files:s.files,time:clock(),version:state.version};
+  if(!s.turns.length)s.title=(question||s.files[0]?.name||"新对话").slice(0,22);
+  s.draft="";s.files=[];s.turns.push(t);
+  state.sessions=[s,...state.sessions.filter(item=>item!==s)];
+  run(s,t);
+}
+function modal(kind,title,html,trigger){
+  const d=$("#detail");if(!d.open)dialogReturn=trigger||document.activeElement;
+  $("#modal-kind").textContent=kind;$("#modal-title").textContent=title;$("#modal-body").innerHTML=html;
+  if(!d.open)d.showModal();$("#close").focus();
+}
+function showFile(f,trigger){
+  if(!f)return;
+  let body=f.kind==="chart"?chart(f,true):f.kind==="image"?'<img alt="'+escapeText(f.name)+'" src="'+escapeText(f.data)+'">':'<pre>'+escapeText(f.text)+'</pre>';
+  modal(f.kind==="chart"?"示例原图":"本地原件",f.name,body,trigger);
+}
+function openMenu(open){$("#attach-menu").hidden=!open;$("#attach").setAttribute("aria-expanded",String(open));}
+function closeMenu(){openMenu(false);}
+async function addFiles(files,s){
+  const accepted=[];
+  for(const f of files){
+    if(!/\.(png|jpe?g|txt|md)$/i.test(f.name)){toast("支持 PNG、JPG、TXT 和 MD。");continue;}
+    try {
+      if(/\.(png|jpe?g)$/i.test(f.name)){
+        const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(f);});
+        accepted.push({name:f.name,kind:"image",data});
+      }else accepted.push({name:f.name,kind:"text",text:await f.text()});
+    }catch{toast("无法读取 "+f.name+"，请重新添加。");}
+  }
+  s.files.push(...accepted);if(s===current())renderDraft();save();
+}
+function settings(trigger){
+  modal("个人工作区","模型与原型设置",'<p class="small">本机演示配置，不会发出模型请求。请使用测试凭据。</p><form id="config"><label>Base URL<input type="url" required id="endpoint" placeholder="https://api.example.com/v1"></label><label>模型名称<input id="model-name" required placeholder="输入模型 ID"></label><label>测试 API Key<input type="password" id="demo-secret" autocomplete="off" placeholder="仅在此窗口使用"></label><button class="outline">保存演示配置</button></form><hr><label><input id="fail-next" type="checkbox" '+(failNext?"checked":"")+'> 模拟下一次请求失败</label><p class="small">发送后可在原回复位置重试。</p>',trigger);
+  $("#endpoint").value=state.endpoint;$("#model-name").value=state.model;
+  $("#config").onsubmit=e=>{e.preventDefault();state.endpoint=$("#endpoint").value.trim();state.model=$("#model-name").value.trim();save();$("#detail").close();toast("已保存本机演示配置。");};
+  $("#fail-next").onchange=e=>{failNext=e.target.checked;};
+}
+document.addEventListener("click",event=>{
+  const b=event.target.closest("[data-act]");if(!b)return;
+  const s=current(),t=s.turns.find(x=>x.id===b.dataset.turn),idx=Number(b.dataset.index);
+  switch(b.dataset.act){
+    case "demo":choose("btc");break;
+    case "thread":choose(b.dataset.key);break;
+    case "file":showFile(t?.files[idx],b);break;
+    case "draft-file":showFile(s.files[idx],b);break;
+    case "remove":s.files.splice(idx,1);renderDraft();save();break;
+    case "inspect":s.selected=t.id;rightOpen=true;renderChrome();renderInspector();save();break;
+    case "case":{
+      const c=examples[b.dataset.key];modal("原始复盘 · "+c.name,c.title,'<p class="case-text">'+escapeText(c.text)+'</p>',b);break;
+    }
+    case "rule":{
+      const r=rules[idx];modal("规则快照 v"+t.version,r[0]+" · "+r[1],'<p>'+r[2]+'</p>',b);break;
+    }
+    case "version":modal("本轮记录","交易规则 v"+t.version,rules.slice(0,t.version==="1.4"?3:4).map(r=>'<p><b>'+r[0]+' · '+r[1]+'</b><br>'+r[2]+'</p>').join(""),b);break;
+    case "origin":modal("复盘证据","本轮原始消息",'<p class="case-text">'+escapeText(t.question)+'</p>',b);break;
+    case "suggest":if(!s.draft.trim())s.draft=suggestion(s);renderDraft();$("#draft").focus();save();break;
+    case "retry":if(s.turns.some(turn=>turn.status==="busy")){toast("请先等待当前回复完成。");break;}run(s,t);break;
+  }
+});
+$("#new").onclick=newSession;$("#prefs").onclick=e=>settings(e.currentTarget);
+$("#nav-toggle").onclick=()=>{navOpen=!navOpen;renderChrome();};
+$("#hide-inspector").onclick=()=>{rightOpen=false;renderChrome();};
+$("#inspector-toggle").onclick=()=>{rightOpen=!rightOpen;navOpen=false;renderChrome();};
+$("#close").onclick=()=>$("#detail").close();
+$("#detail").addEventListener("close",()=>{if(dialogReturn?.isConnected)dialogReturn.focus({preventScroll:true});dialogReturn=null;});
+$("#detail").addEventListener("click",e=>{if(e.target!==$("#detail"))return;const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();});
+$("#attach").onclick=()=>openMenu($("#attach-menu").hidden);
+$("#sample").onclick=()=>{current().files.push({...examples.btc});closeMenu();renderDraft();$("#draft").focus();save();};
+$("#pick").onclick=()=>{closeMenu();$("#file-picker").click();};
+$("#file-picker").onchange=e=>{const files=Array.from(e.target.files);e.target.value="";addFiles(files,current());};
+$("#draft").oninput=e=>{current().draft=e.target.value;syncSend();save();};
+$("#draft").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();if(!current().turns.some(t=>t.status==="busy"))submit();}});
+$("#composer").onsubmit=e=>{e.preventDefault();submit();};
+$("#draft").addEventListener("paste",e=>{const files=Array.from(e.clipboardData?.files||[]);if(files.length){e.preventDefault();addFiles(files,current());}});
+for(const name of ["dragover","dragleave","drop"])$("#composer").addEventListener(name,e=>{e.preventDefault();$("#composer").classList.toggle("dragging",name==="dragover");if(name==="drop")addFiles(Array.from(e.dataTransfer.files),current());});
+document.addEventListener("click",e=>{if(!e.target.closest(".attach-wrap"))closeMenu();if(navOpen&&!e.target.closest(".navpane,#nav-toggle")){navOpen=false;renderChrome();}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeMenu();if(navOpen){navOpen=false;renderChrome();}}});
+matchMedia("(min-width:1200px)").addEventListener("change",e=>{rightOpen=e.matches;renderChrome();});
+matchMedia("(min-width:800px)").addEventListener("change",()=>{navOpen=false;renderChrome();});
+window.addEventListener("pagehide",()=>{current().scroll=$("#stream").scrollTop;save();});
+restore();
+</script>
+</body>
+</html>

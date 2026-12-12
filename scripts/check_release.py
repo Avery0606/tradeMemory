@@ -23,8 +23,11 @@ def respond(payload):
     last = messages[-1]
     system = messages[0]["content"]
     if payload.get("stream"):
+        assert payload["thinking"]["type"]=="enabled"
         if last["role"] == "tool":
-            return 200, [frame("已建档。",end="stop")]
+            thought=frame()
+            thought["choices"][0]["delta"]["reasoning_content"]="测试模型思考字段"
+            return 200, [thought,frame("已建档。",end="stop")]
         ref = re.search(r"material:[0-9a-f-]{36}",system).group()
         args = [dict(path="rules/首版/交易系统.md",content="R-01 收盘大于100"),
                 dict(path="reviews/历史.md",content="摘要：收盘突破。\n标签：突破\n" + ref + "#L2")]

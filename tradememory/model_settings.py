@@ -10,6 +10,10 @@ from urllib.parse import urlsplit, urlunsplit
 from keyring.backends.Windows import WinVaultKeyring
 
 
+EFFORTS = {"default": [], "effort": ["off","medium","high","xhigh"],
+           "thinking": ["off","on"], "deepseek": ["off","high","max"]}
+
+
 def endpoint(value: str) -> str:
     try:
         url = urlsplit(value.strip())
@@ -51,13 +55,17 @@ class ModelSettings:
 
     def _load(self):
         data = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
-        if "profiles" in data:
-            return data
-        profiles = []
-        if data.get("base_url"):
-            profiles.append(dict(id="legacy", base_url=endpoint(data["base_url"]), model=data["model"],
-                                 label=data["model"], limit=None, protocol="default", efforts=[], effort="default"))
-        return dict(active="legacy" if profiles else "", profiles=profiles)
+        if "profiles" not in data:
+            profiles = []
+            if data.get("base_url"):
+                profiles.append(dict(id="legacy", base_url=endpoint(data["base_url"]), model=data["model"],
+                                     label=data["model"], limit=None, protocol="default", efforts=[], effort="default"))
+            data = dict(active="legacy" if profiles else "", profiles=profiles)
+        for profile in data["profiles"]:
+            if (profile["protocol"] == "default"
+                    and urlsplit(profile["base_url"]).hostname == "api.deepseek.com"):
+                profile.update(protocol="deepseek", efforts=["off", "high", "max"])
+        return data
 
     def _account(self, item):
         suffix = "" if item["id"] == "legacy" else "\n" + item["id"]
@@ -104,6 +112,11 @@ class ModelSettings:
                 if self.vault.get_password(account, "api-key"):
                     self.vault.delete_password(account, "api-key")
             elif action == "select" and item:
+                if "protocol" in values:
+                    protocol = values["protocol"]
+                    if protocol not in EFFORTS:
+                        raise ValueError("未知的思考参数协议。")
+                    item.update(protocol=protocol, efforts=EFFORTS[protocol], effort="default")
                 effort = values.get("effort", item["effort"])
                 if effort not in ["default", *item["efforts"]]:
                     raise ValueError("此配置未启用该思考档位。")
@@ -119,10 +132,8 @@ class ModelSettings:
                     limit = None
                 if not model or (limit is not None and (type(limit) is not int or limit < 1)):
                     raise ValueError("请填写模型名，上下文上限应为正整数。")
-                allowed = {"default": [], "effort": ["off","medium","high","xhigh"],
-                           "thinking": ["off","on"], "deepseek": ["off","high","max"]}
                 efforts = values.get("efforts", [])
-                if protocol not in allowed or any(e not in allowed[protocol] for e in efforts):
+                if protocol not in EFFORTS or any(e not in EFFORTS[protocol] for e in efforts):
                     raise ValueError("请检查思考参数与支持档位。")
                 if not item:
                     item = {"id": "legacy" if not items and not self.path.exists() else str(uuid4())}

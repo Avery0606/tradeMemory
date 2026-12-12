@@ -30,6 +30,24 @@ class Conversations:
         with self._store.transaction():
             return self._store.create()
 
+    def update_session(self, session: str, title: str | None, pinned: bool | None) -> dict:
+        """Only mutate sidebar metadata, retaining the actual last-message time."""
+        if title is not None:
+            title = " ".join(title.split())
+            if not 1 <= len(title) <= 100:
+                raise ValueError("会话标题需为 1 至 100 个字符。")
+        if pinned is not None and type(pinned) is not bool:
+            raise ValueError("无效的置顶状态。")
+        with self._lock, self._store.transaction():
+            records = self._store.read(session)
+            summary = records[0]
+            if title is not None:
+                summary.update(title=title, renamed=True)
+            if pinned is not None:
+                summary["pinned"] = pinned
+            self._store.write(records)
+            return summary
+
     def get_session(self, session: str) -> dict:
         with self._lock:
             with self._store.transaction():
@@ -57,7 +75,7 @@ class Conversations:
     def read_material(self, material_id: str, thumbnail: bool) -> str:
         return self._materials.read(material_id, thumbnail)
 
-    def send(self, session: str, text: str, fail: bool, attachment_ids: list | None = None, judgment: bool = False) -> dict:
+    def send(self, session: str, text: str, fail: bool, attachment_ids: list | None = None, judgment: bool = False, trade_id: str | None = None) -> dict:
         with self._lock:
             attachments = [self._materials.describe(i) for i in dict.fromkeys(attachment_ids or [])]
             if not text.strip() and not attachments:
@@ -66,10 +84,15 @@ class Conversations:
                 raise ValueError("请等待本轮回复完成。")
             message_id = str(uuid4())
             user = {"role": "user", "created": timestamp(), "id": message_id, "turn": message_id, "text": text, "attachments": attachments, "judgment": judgment}
+            if trade_id:
+                trade = next((r for r in self._journal.list() if r["trade_id"] == trade_id), None)
+                if not trade:
+                    raise ValueError("引用的交易已不存在。")
+                user["trade"] = {"id": trade_id, "label": trade["symbol"]+" · "+trade["day"]}
             with self._store.transaction():
                 records = self._store.read(session)
                 summary = records[0]
-                if len(records) == 1:
+                if len(records) == 1 and not summary.get("renamed"):
                     summary["title"] = (" ".join(text.split()) or attachments[0]["name"])[:32]
                 summary["updated"] = timestamp()
                 self._store.write([*records, user])

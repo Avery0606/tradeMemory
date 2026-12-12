@@ -1,112 +1,221 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import type { RunLog, Turn } from './conversations'
-const props = defineProps<{ sessions: {id:string; title:string}[] }>()
-const dialog = ref<HTMLDialogElement>()
-const session = ref(''), turn = ref(''), attempt = ref(''), notice = ref('')
-const turns = ref<Turn[]>([]), runs = ref<RunLog[]>([])
-const run = computed(() => runs.value.find(r => r.attempt === attempt.value))
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { Activity, List, ChartColumn, CircleAlert, Cpu, Expand, RefreshCw, Wrench, X } from 'lucide-vue-next'
+import IconButton from './ui/IconButton.vue'
+import Overview from './observability/Overview.vue'
+import TraceList from './observability/TraceList.vue'
+import TraceDetail from './observability/TraceDetail.vue'
+import Breakdown from './observability/Breakdown.vue'
+import { day } from './observability/data'
+import type { Entry, Filter, Run, Section } from './observability/data'
+import './observability/platform.css'
 
-const api = () => window.pywebview!.api!
-let revision = 0
-const time = (value?: string) => value ? new Date(value).toLocaleString('zh-CN', {hour12:false}) + '.' + value.slice(20,23) : '未记录'
-const ms = (value?: number) => value == null ? '未知' : value.toFixed(1) + ' ms'
-const state: Record<string,string> = {running:'进行中',failed:'失败',complete:'完成',stopped:'已停止'}
-const names: Record<string,string> = { Assessment:'截图核对', Comparison:'历史对照', CloseNote:'收盘复盘' }
-function sum(key: string) {
-  const calls = run.value?.requests ?? []
-  if (!calls.length || calls.some(r => r.usage?.[key] == null)) return '未知'
-  return calls.reduce((total, r) => total + r.usage![key], 0)
+const props = defineProps<{sessions:{id:string;title:string}[]; active:boolean}>()
+const emit = defineEmits<{navigate:[]; locate:[session:string,turn:string]}>()
+const sections:Record<Section,string> = {overview:'总览',traces:'调用链',models:'模型',tools:'工具',errors:'异常'}
+const sectionIcons = {overview:ChartColumn,traces:Activity,models:Cpu,tools:Wrench,errors:CircleAlert}
+const section = ref<Section>('overview')
+const filter = ref<Filter>({})
+const query = ref('')
+const today = ref(day(Date.now()))
+const period = ref('7')
+const start = ref(today.value), end = ref(today.value)
+const from = computed(()=>{
+  if(period.value==='all') return NaN
+  if(period.value==='custom') return Date.parse(start.value+'T00:00')
+  const d=new Date(today.value+'T00:00')
+  d.setDate(d.getDate()-Number(period.value)+1)
+  return d.getTime()
+})
+const until = computed(()=>{
+  const d=new Date((period.value==='custom'?end.value:today.value)+'T00:00')
+  d.setDate(d.getDate()+1)
+  return d.getTime()
+})
+const invalid = computed(()=>period.value==='custom' && !(from.value<until.value))
+const entries = ref<Entry[]>([])
+const items = computed(()=>entries.value.filter(e=>{
+  const t=Date.parse(e.created)
+  return (period.value==='all' || t>=from.value) && t<until.value
+}))
+const loading = ref(false)
+const warning = ref('')
+const dialog = ref<HTMLDialogElement>()
+const page = ref<HTMLElement>()
+const full = ref(false)
+const runs = ref<Run[]>([])
+const selected = ref('')
+const session = ref('')
+const turn = ref('')
+const current = computed(()=>runs.value.find(r=>r.attempt===selected.value) ?? runs.value[0])
+const title = computed(()=>props.sessions.find(s=>s.id===session.value)?.title || current.value?.model || '调用详情')
+const notice = ref('')
+const pending = ref(false)
+let lastPosition=0, indexVersion=0, detailVersion=0
+let liveTimer: ReturnType<typeof setTimeout> | undefined
+let timer: ReturnType<typeof setTimeout> | undefined
+
+function inspect(f:Filter={}) {
+  filter.value=f
+  query.value=''
+  section.value='traces'
 }
-async function load(id: string, target = '') {
-  const request = ++revision
-  notice.value = ''
-  runs.value = []
-  turns.value = []
-  session.value = id
+watch([period,start,end],()=>{filter.value={};query.value=''})
+async function refresh() {
+  const request = ++indexVersion
+  const bridge = window.pywebview?.api as {run_index?:()=>Promise<Entry[]>}|undefined
+  clearTimeout(timer)
+  today.value=day(Date.now())
+  warning.value=''
+  loading.value=true
   try {
-    const data = await api().get_session(id)
-    if (request !== revision) return
-    turns.value = data.turns
-    turn.value = target || data.turns.at(-1)?.user.turn || ''
-    if (!turn.value) { notice.value = '此会话暂无消息'; return }
-    const items = await api().run_records(id, turn.value)
-    if (request !== revision) return
-    runs.value = items
-    attempt.value = items[0]?.attempt ?? ''
-    if (!items.length) notice.value = '此轮请求详情未记录'
-  } catch { if (request === revision) notice.value = '运行记录读取失败' }
+    if(!bridge?.run_index) {
+      entries.value=[]
+      warning.value='请连接 TradeMemory 桌面应用查看运行数据'
+      return
+    }
+    const rows = await bridge.run_index()
+    if(request!==indexVersion) return
+    entries.value=rows
+    if(rows.some(r=>r.status==='running') && props.active) timer=setTimeout(refresh,4000)
+  } catch {
+    if(request===indexVersion) warning.value='运行数据读取失败，请重试'
+  } finally {
+    if(request===indexVersion) loading.value=false
+  }
 }
-async function copyRecord() {
+watch(()=>props.active,active=>{
+  if(active) void refresh()
+  else {
+    clearTimeout(timer)
+    indexVersion++
+    full.value=false
+    resetDetail()
+    entries.value=[]
+  }
+},{immediate:true})
+onUnmounted(()=>{clearTimeout(liveTimer);clearTimeout(timer);indexVersion++;detailVersion++})
+
+function resetDetail() {
+  clearTimeout(liveTimer)
+  detailVersion++
+  runs.value=[]
+  selected.value=''
+  notice.value=''
+  pending.value=false
+}
+async function load(id:string,target:string,attempt='',live=false) {
+  if(!live) resetDetail()
+  const request=detailVersion
+  session.value=id
+  turn.value=target
+  pending.value=!live
   try {
-    await navigator.clipboard.writeText(JSON.stringify(run.value, null, 2))
-    notice.value = '已复制本次记录，分享前请检查交易内容'
-  } catch { notice.value = '无法写入剪贴板，请框选复制' }
+    const data=await window.pywebview!.api!.run_records(id,target) as Run[]
+    if(request!==detailVersion) return
+    runs.value=data
+    if(!live) selected.value=attempt
+    if(data.some(r=>r.status==='running')) liveTimer=setTimeout(()=>void load(id,target,'',true),2000)
+    if(!data.length) notice.value='此轮尚未记录请求详情'
+  } catch {
+    if(request===detailVersion) notice.value='读取调用链失败，请刷新重试'
+  } finally {
+    if(request===detailVersion) pending.value=false
+  }
 }
-function locate(id: string) {
-  const match = Array.from(dialog.value!.querySelectorAll<HTMLDetailsElement>('[data-result-id]'))
-    .find(el => el.dataset.resultId === id)
-  if (!match) { notice.value = '此结果未回传模型，详见下方工具记录'; return }
-  match.parentElement!.setAttribute('open','')
-  match.open = true
-  match.scrollIntoView({block:'center'})
-}
-function open(id: string, target = '') {
+function open(id:string,target:string,attempt='') {
   dialog.value?.showModal()
-  if (dialog.value) dialog.value.scrollTop = 0
-  void load(id, target)
+  if(dialog.value) dialog.value.scrollTop=0
+  void load(id,target,attempt)
 }
-defineExpose({open})
+function expand() {
+  if(!props.active) {
+    section.value='traces'
+    filter.value={}
+    query.value=''
+    emit('navigate')
+  }
+  dialog.value?.close()
+  full.value=true
+}
+function showEntry(e:Entry) {
+  lastPosition=page.value?.scrollTop||0
+  full.value=true
+  if(page.value) page.value.scrollTop=0
+  void load(e.session,e.turn,e.attempt)
+}
+async function back() {
+  full.value=false
+  resetDetail()
+  await nextTick()
+  if(page.value) page.value.scrollTop=lastPosition
+}
+function locate() {
+  dialog.value?.close()
+  full.value=false
+  emit('locate',session.value,turn.value)
+}
+function reloadDetail() {
+  void load(session.value,turn.value,current.value?.attempt)
+}
+defineExpose({open,refresh})
 </script>
 <template>
-  <dialog ref="dialog" @close="revision++; runs=[]; turns=[]" class="material-viewer logs" @keydown.esc.stop>
-    <header><h2>运行记录</h2><button v-if="run" @click="copyRecord">复制 JSON</button><button @click="load(session,turn)">刷新</button><button @click="dialog?.close()">关闭</button></header>
-    <div class="profile-bar">
-      <select aria-label="会话" v-model="session" @change="load(session)">
-        <option v-for="s in sessions" :key="s.id" :value="s.id">{{ s.title }} · {{ s.id.slice(0,6) }}</option>
-      </select>
-      <select aria-label="轮次" v-model="turn" @change="load(session,turn)">
-        <option v-for="(t,i) in turns" :key="t.user.turn" :value="t.user.turn">{{ i+1 }} · {{ time(t.user.created) }}</option>
-      </select>
-      <select v-if="runs.length" aria-label="尝试" v-model="attempt">
-        <option v-for="r in runs" :key="r.attempt" :value="r.attempt">{{ time(r.created) }} · {{ state[r.status] }}</option>
-      </select>
+  <main v-show="active" class="ob ob-page" ref="page" aria-label="可观测平台">
+    <div class="ob-body">
+      <header class="ob-row ob-head">
+        <div class="ob-row">
+          <slot name="navigation"/>
+          <IconButton v-if="full" label="返回列表" @click="back"><List/></IconButton>
+          <h1 :title="full ? title : ''">{{full ? title : '可观测平台'}}</h1>
+        </div>
+        <div class="ob-row">
+          <select v-if="!full" aria-label="时间范围" v-model="period">
+            <option value="1">今天</option><option value="7">最近 7 天</option><option value="30">最近 30 天</option>
+            <option value="all">全部时间</option><option value="custom">自定义</option>
+          </select>
+          <IconButton label="刷新" :disabled="full?pending:loading" @click="full?reloadDetail():refresh()"><RefreshCw :class="{spinner:full?pending:loading}"/></IconButton>
+        </div>
+      </header>
+      <template v-if="full">
+        <p v-if="pending || notice" class="ob-nodata" role="status">{{notice || '正在读取调用链…'}}</p>
+        <TraceDetail v-else-if="current" :key="current.attempt" :run="current" :attempts="runs" @change="selected=$event" @locate="locate"/>
+      </template>
+      <template v-else>
+        <div v-if="period==='custom'" class="ob-dates">
+          <label>从 <input type="date" v-model="start" :max="end"/></label>
+          <label>至 <input type="date" v-model="end" :min="start" :max="today"/></label>
+        </div>
+        <div class="ob-tabs">
+          <button v-for="(label,id) in sections" :key="id" :aria-pressed="section===id" @click="section=id"><component :is="sectionIcons[id]"/>{{label}}</button>
+        </div>
+        <div class="ob-empty" v-if="warning || invalid || !items.length">
+          <Activity :size="30"/>
+          <h3 role="status">{{warning || (invalid?'请选择有效的日期范围':loading?'正在读取运行数据…':entries.length?'这段时间没有运行':'还没有运行记录')}}</h3>
+          <button v-if="warning" class="outline" @click="refresh">重新连接</button>
+          <button v-else-if="entries.length" class="outline" @click="period='all'">查看全部时间</button>
+          <p v-else-if="!loading">完成一次对话后，模型请求和工具调用会出现在这里。</p>
+        </div>
+        <div v-else :key="section" class="ob-section">
+          <Overview v-if="section==='overview'" :items="items" :from="from" :until="until" @inspect="inspect" @models="section='models'"/>
+          <TraceList v-if="section==='overview'||section==='traces'" :items="items" :recent="section==='overview'" v-model:filter="filter" v-model:query="query" @open="showEntry" @all="inspect()"/>
+          <Breakdown v-else :items="items" :kind="section" @inspect="inspect"/>
+          <p class="ob-caption">每次重试单独计数。成功率仅统计成功和失败，— 表示暂无数据。</p>
+        </div>
+      </template>
     </div>
-    <p v-if="notice">{{ notice }}</p>
-    <template v-if="run">
-      <p>{{ run.profile }} · {{ run.model }} · {{ run.effort }} · {{ state[run.status] }}</p>
-      <p>首字 {{ ms(run.first_ms) }}　生成 {{ ms(run.generation_ms) }}　等待审批 {{ ms(run.wait_ms) }}　总计 {{ ms(run.total_ms) }}</p>
-      <p>输入 {{ sum('prompt_tokens') }}　输出 {{ sum('completion_tokens') }}　合计 {{ sum('total_tokens') }} tokens</p>
-      <small v-for="(n,key) in run.usage" :key="key"><template v-if="/cached|cache_|reasoning/.test(String(key))">{{ key }} {{ n }}　</template></small>
-      <p v-for="a in run.actions.filter(a => a.status === 'failed')" :key="a.id">
-        <button class="outline" @click="locate(a.id)">{{ a.name }} · {{ a.result }} · 定位结果</button>
-      </p>
-      <p v-if="run.error">{{ run.error }}</p>
-      <details v-for="(r,i) in run.requests" :key="r.id" :open="i===0">
-        <summary>{{ names[r.kind] || r.kind }} · {{ time(r.created) }} · {{ ms(r.duration_ms) }} · {{ r.usage?.total_tokens ?? '未知' }} tokens</summary>
-        <small>请求 {{ r.id }} · 首字 {{ ms(r.first_ms) }} · {{ state[r.status] }}</small>
-        <p v-if="r.budget?.limit">预计输入 {{ r.budget.estimated }} · 回复预留 {{ r.budget.reserve }} · 上限 {{ r.budget.limit }}</p>
-        <details v-if="r.budget?.summary">
-          <summary>压缩前的 {{ r.budget.sources?.length }} 轮及发送的摘录</summary>
-          <pre>{{ r.budget.summary }}</pre>
-          <pre>{{ JSON.stringify(r.budget.sources,null,2) }}</pre>
-        </details>
-        <pre v-if="r.usage">{{ JSON.stringify(r.usage,null,2) }}</pre>
-        <details v-for="(m,j) in r.messages" :key="j" :data-result-id="m.tool_call_id">
-          <summary>{{ m.role }} · {{ time(m.created) }} {{ m.tool_call_id }}</summary>
-          <pre>{{ typeof m.content === 'string' ? m.content : JSON.stringify(m.content,null,2) }}</pre>
-          <pre v-if="m.tool_calls">{{ JSON.stringify(m.tool_calls,null,2) }}</pre>
-        </details>
-      </details>
-      <details v-if="run.actions.length"><summary>工具记录</summary><pre>{{ JSON.stringify(run.actions,null,2) }}</pre></details>
-    </template>
+  </main>
+
+  <dialog ref="dialog" class="ob logs" aria-label="调用详情" @close="!full && resetDetail()" @keydown.esc.stop>
+    <header class="ob-row ob-head">
+      <h2>调用详情</h2>
+      <div class="ob-row">
+        <IconButton label="刷新详情" :disabled="pending" @click="reloadDetail"><RefreshCw/></IconButton>
+        <IconButton label="在可观测平台打开" @click="expand"><Expand/></IconButton>
+        <IconButton label="关闭调用详情" @click="dialog?.close()"><X/></IconButton>
+      </div>
+    </header>
+    <p v-if="pending || notice" role="status" class="ob-nodata">{{notice || '正在读取调用链…'}}</p>
+    <TraceDetail v-else-if="current && !full" :key="current.attempt" :run="current" :attempts="runs" @change="selected=$event" @locate="locate"/>
   </dialog>
 </template>
-<style scoped>
-.logs { width:min(1100px,94vw); font-size:14px; font-variant-numeric:tabular-nums }
-.logs header h2 { margin-right:auto }
-details { padding:8px 0; border-top:1px solid var(--border) }
-details details { margin-left:16px }
-summary { cursor:pointer }
-pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:40vh; overflow:auto; background:var(--canvas); padding:12px }
-</style>

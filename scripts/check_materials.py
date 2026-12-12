@@ -154,14 +154,13 @@ class MaterialCheck(DesktopCheck):
         print("028 original image ratio, Escape, close button and focus restoration")
 
         self.select(a)
-        self.click("article:first-child .turn-details summary")
-        self.click(f'.source-link[data-material="{txt}"]')
+        self.click(f'.message-files [data-material="{txt}"] .open-material')
         self.wait("document.querySelector('mark')?.dataset.line === '3' && document.querySelector('mark').textContent === '相同片段'")
         self.wait("document.querySelector('mark').previousElementSibling.textContent.includes('相同片段')")
         self.click("dialog[open] header button")
+        self.wait("!document.querySelector('dialog[open]') && document.activeElement.matches('.open-material')")
         for child in ("first-child", "last-child"):
             message_id = self.js(f"document.querySelector('article:{child} .message-source').id")
-            self.click(f"article:{child} .turn-details summary")
             self.click(f"article:{child} .message-link")
             self.wait(f"document.activeElement.id === {json.dumps(message_id)}")
         print("029 exact source line and stable IDs distinguish identical messages")

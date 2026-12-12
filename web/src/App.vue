@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import ChatMarkdown from './ChatMarkdown.vue'
-import BridgeProbe from './BridgeProbe.vue'
+import ChatComposer from './chat/ChatComposer.vue'
+import ChatTurn from './chat/ChatTurn.vue'
+import Journal from './journal/Journal.vue'
+import type {Trade} from './journal/trades'
+import Sidebar from './Sidebar.vue'
+import BrandMark from './ui/BrandMark.vue'
+import IconButton from './ui/IconButton.vue'
+import {ArrowDown,PanelLeftOpen,X,ArrowLeft,RefreshCw} from 'lucide-vue-next'
 import RunRecords from './RunRecords.vue'
 import type { Profiles, Deletion, Material } from './conversations'
 import ModelSettings from './ModelSettings.vue'
@@ -9,25 +15,37 @@ import MaterialCard from './MaterialCard.vue'
 import MaterialViewer from './MaterialViewer.vue'
 import { useConversations, type Turn, type Snapshot, type Version, type Status } from './conversations'
 
-const { removeSession, views, summaries, active, view, ready, error, failNext, running, choose, create, send, control, importFiles } = useConversations()
+const { journalRevision, editSession, removeSession, views, summaries, active, view, ready, error, failNext, running, choose, create, send, control, importFiles } = useConversations()
 const hasModelSettings = computed(() => ready.value && typeof window.pywebview?.api?.model_settings === 'function')
 const profiles = ref<Profiles>({ active:'', profiles:[] })
 const records = ref<InstanceType<typeof RunRecords>>()
-const profile = computed(() => profiles.value.profiles.find(p => p.id === profiles.value.active))
-const lastContext = computed(() => view.value?.turns
-  .map(t => t.reply.context)
-  .filter(c => c && c.profile === profile.value?.id && c.model === profile.value?.model)
-  .sort((a,b) => b!.created.localeCompare(a!.created))[0])
-const percentage = computed(() => {
-  const count = lastContext.value?.prompt
-  const limit = profile.value?.limit
-  return count == null || !limit ? '' : ' · ' + (100 * count / limit).toFixed(1) + '%'
+const settings=ref<InstanceType<typeof ModelSettings>>()
+const composer=ref<InstanceType<typeof ChatComposer>>()
+const sidebar=ref<InstanceType<typeof Sidebar>>()
+const platform=ref(false)
+const journal=ref(false)
+const library=ref<InstanceType<typeof Journal>>()
+async function openLibrary(id?:string){
+  platform.value=false
+  journal.value=true
+  if(narrow.matches)visible.value=false
+  await nextTick()
+  await library.value?.load(id)
+}
+async function tradeChat(row?:Trade){
+  const id=await create()
+  if(!id)return
+  if(row)views[id].trade={id:row.trade_id,label:row.symbol+' · '+row.day}
+  else views[id].draft='帮我在复盘库记一单，'
+  journal.value=false
+  await nextTick()
+  composer.value?.focus()
+}
+watch(journalRevision,()=>{
+  if(journal.value)void library.value?.load()
 })
-const draftEstimate = computed(() => Math.ceil(new TextEncoder().encode(view.value?.draft ?? '').length / 3))
-const attachmentEstimate = computed(() => {
-  const files = view.value?.attachments ?? []
-  return files.some(f => f.estimated == null) ? '未知' : files.reduce((total,f) => total + f.estimated!, 0)
-})
+const dragging=ref(false)
+const approving=ref(false)
 const deletion = ref<Deletion>()
 const deleteDialog = ref<HTMLDialogElement>()
 const deleting = ref(false)
@@ -56,27 +74,21 @@ async function confirmDelete() {
   finally { deleting.value = false }
 }
 const switching = ref(false)
-const levels: Record<string,string> = {off:'关闭',on:'开启',medium:'中',high:'高',xhigh:'Extra',max:'Max'}
 watch(hasModelSettings, async enabled => {
   if (!enabled) return
   try { profiles.value = await window.pywebview!.api!.model_profiles() }
   catch { error.value = '读取模型配置失败' }
 }, {immediate:true})
-async function chooseProfile(event: Event, field: 'id' | 'effort') {
-  const select = event.target as HTMLSelectElement
-  switching.value = true
-  try {
-    const result = await window.pywebview!.api!.update_profile('select', {id:profiles.value.active, [field]:select.value})
-    if ('error' in result) error.value = result.error
-    else profiles.value = result
-  } catch { error.value = '切换模型配置失败' }
-  finally {
-    select.value = profile.value?.[field] ?? ''
-    switching.value = false
-  }
+async function chooseProfile(id:string, effort?:string, protocol?:string){
+  if(switching.value)return
+  switching.value=true
+  try{
+    const result=await window.pywebview!.api!.update_profile('select',{id,...effort && {effort},...protocol && {protocol}})
+    if('error' in result) error.value=result.error
+    else profiles.value=result
+  }catch{error.value='切换模型配置失败'}
+  finally{switching.value=false}
 }
-
-const picker = ref<HTMLInputElement>()
 const viewer = ref<InstanceType<typeof MaterialViewer>>()
 const historyDialog = ref<HTMLDialogElement>()
 const versions = ref<Version[]>([])
@@ -119,11 +131,12 @@ async function source(ref: string, event: MouseEvent, line?: number) {
 }
 async function decide(t: Turn, approved: boolean) {
   const card = t.reply.approval
-  if (!card) return
+  if (!card || approving.value) return
+  approving.value=true
   try {
     const result = await window.pywebview!.api!.decide_file(active.value, t.user.turn, t.reply.attempt, card.id, approved)
     if (result.error) error.value = result.error
-  } catch { error.value = '审批提交失败' }
+  } catch { error.value = '审批提交失败' } finally {approving.value=false}
 }
 function restoreDraft() {
   if (!snapshot.value || !view.value) return
@@ -134,18 +147,7 @@ const latestJudgment = computed(() => view.value?.turns.filter(t => t.reply.stat
 function beginCloseReview() {
   if (!view.value) return
   if (!view.value.draft.startsWith('收盘复盘：')) view.value.draft = '收盘复盘：' + view.value.draft
-  draft.value?.focus()
-}
-let pickerSession = ''
-
-function pick() {
-  pickerSession = active.value
-  picker.value?.click()
-}
-function picked(event: Event) {
-  const input = event.target as HTMLInputElement
-  void importFiles(Array.from(input.files ?? []), pickerSession || active.value)
-  input.value = ''
+  composer.value?.focus()
 }
 function drop(event: DragEvent) {
   if (!event.dataTransfer?.types.includes('Files')) return
@@ -165,244 +167,127 @@ async function locateMessage(id: string) {
   message?.scrollIntoView({ block: 'center' })
 }
 const title = computed(() => summaries.value.find(s => s.id === active.value)?.title ?? '新对话')
-const labels: Record<Status | "waiting", string> = { waiting: "等待审批", running: '进行中', complete: '已完成', failed: '失败', stopped: '已停止' }
-const risks: Record<string, string> = { low: "低风险", high: "高风险", unknown: "风险待判断", ask: "逐次询问" }
+const titling = ref(new Set<string>())
+async function refreshTitle(){
+  const id = active.value
+  if (!id || titling.value.has(id) || running.value) return
+  titling.value.add(id)
+  error.value=''
+  try {
+    const result = await window.pywebview!.api!.generate_title(id)
+    if ('error' in result) { if(active.value===id) error.value=result.error; return }
+    const row = summaries.value.find(s=>s.id===id)
+    if (row) row.title=result.title
+  } catch { if(active.value===id) error.value='生成标题失败，请重试。' }
+  finally { titling.value.delete(id) }
+}
 const stream = ref<HTMLElement>()
 const positions = new Map<string, { top: number; bottom: boolean }>()
 let reading = ''
-let composing = false
-
-function trackPosition() {
-  const el = stream.value
-  if (reading && el) positions.set(reading, {
-    top: el.scrollTop, bottom: el.scrollHeight - el.clientHeight - el.scrollTop <= 6,
-  })
+const narrow=window.matchMedia('(max-width:799px)')
+const visible=ref(!narrow.matches)
+const away=ref(false)
+function widths(){visible.value=!narrow.matches}
+function trackPosition(){
+ const el=stream.value
+ if(!el||!el.clientHeight||!reading)return
+ away.value=el.scrollHeight-el.scrollTop-el.clientHeight>18
+ positions.set(reading,{top:el.scrollTop,bottom:!away.value})
 }
-
-watch(active, async (id) => {
-  trackPosition()
-  reading = ''
-  navigationOpen.value = false
-  composing = false
-  await nextTick()
-  if (!stream.value || active.value !== id) return
-  const saved = positions.get(id)
-  stream.value.scrollTop = !saved || saved.bottom ? stream.value.scrollHeight : saved.top
-  reading = id
-  draft.value?.focus({ preventScroll: true })
-  trackPosition()
+function bottom(){
+ if(stream.value)stream.value.scrollTop=stream.value.scrollHeight
+ trackPosition()
+}
+watch([active,platform,journal],async([id,page,inLibrary])=>{
+ trackPosition()
+ reading=''
+ if(narrow.matches)visible.value=false
+ if(page||inLibrary)return
+ await nextTick()
+ if(!stream.value||id!==active.value||platform.value||journal.value)return
+ reading=id
+ composer.value?.focus()
+ const saved=positions.get(id)
+ stream.value.scrollTop=!saved||saved.bottom?stream.value.scrollHeight:saved.top
+ trackPosition()
 })
-
-watch(() => [view.value?.turns.length, running.value?.reply.text, running.value?.reply.status], async () => {
-  const id = active.value
-  if (reading !== id || positions.get(id)?.bottom === false) return
-  await nextTick()
-  if (reading === id && stream.value) stream.value.scrollTop = stream.value.scrollHeight
+const messages=ref<HTMLElement>()
+const observer=new ResizeObserver(()=>{if(reading&&!away.value)bottom()})
+watch(messages,(el,prev)=>{if(prev)observer.unobserve(prev);if(el)observer.observe(el)})
+async function locate(id:string,turn?:string){
+ await choose(id)
+ journal.value=false
+ platform.value=false
+ if(narrow.matches)visible.value=false
+ await nextTick()
+ if(turn)await locateMessage(view.value?.turns.find(t=>t.user.turn===turn)?.user.id??turn)
+}
+async function submit(){await send()}
+function keys(e:KeyboardEvent){
+ if(document.querySelector('dialog[open],:popover-open'))return
+ if(e.key==='Escape'&&narrow.matches)visible.value=false
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();sidebar.value?.search()}
+}
+onMounted(()=>{
+ narrow.addEventListener('change',widths)
+ window.addEventListener('keydown',keys)
+ observer.observe(stream.value!)
 })
-
-function onKey(event: KeyboardEvent) {
-  if (event.key !== 'Enter' || event.shiftKey || composing || event.isComposing || event.keyCode === 229) return
-  event.preventDefault()
-  if (!event.repeat && !switching.value) void send()
-}
-
-const narrow = window.matchMedia('(max-width: 799px)')
-const navigationOpen = ref(false)
-const draft = ref<HTMLTextAreaElement>()
-const navToggle = ref<HTMLButtonElement>()
-const navClose = ref<HTMLButtonElement>()
-
-function updateWidths() {
-  navigationOpen.value = false
-}
-
-async function toggleNavigation() {
-  navigationOpen.value = !navigationOpen.value
-  await nextTick()
-  ;(navigationOpen.value ? navClose : navToggle).value?.focus()
-}
-
-function dismissOverlay(event: KeyboardEvent) {
-  if (event.key !== 'Escape') return
-  if (navigationOpen.value) void toggleNavigation()
-}
-
-onMounted(() => {
-  narrow.addEventListener('change', updateWidths)
-  window.addEventListener('keydown', dismissOverlay)
-  draft.value?.focus()
-})
-onUnmounted(() => {
-  narrow.removeEventListener('change', updateWidths)
-  window.removeEventListener('keydown', dismissOverlay)
+onUnmounted(()=>{
+ observer.disconnect()
+ narrow.removeEventListener('change',widths)
+ window.removeEventListener('keydown',keys)
 })
 </script>
-
 <template>
-  <div class="workspace" :class="{ 'nav-open': navigationOpen }"
-    @dragover="($event.dataTransfer?.types.includes('Files')) && $event.preventDefault()" @drop="drop">
-    <aside id="navigation" aria-label="会话侧栏">
-      <header class="brand">
-        <i class="brandmark" aria-hidden="true"><b/><b/><b/></i>
-        <strong>TradeMemory</strong>
-        <button id="close-navigation" ref="navClose" class="icon" aria-label="收起会话栏" @click="toggleNavigation">×</button>
-      </header>
-      <button class="new-chat outline" :disabled="!ready" @click="create">＋ 新对话</button>
-      <div class="nav-label">最近会话</div>
-      <nav aria-label="会话历史">
-        <div v-for="s in summaries" :key="s.id" class="thread-row">
-          <button class="thread" :data-session="s.id"
-          :aria-current="s.id === active ? 'page' : undefined" :title="s.title" @click="choose(s.id)">{{ s.title }} <small v-if="views[s.id]?.turns.some(t => t.reply.approval)">等待审批</small></button>
-          <button v-if="hasModelSettings" class="delete-thread" :disabled="views[s.id]?.busy" title="删除对话"
-            :aria-label="'删除对话 ' + s.title" @click="previewDelete(s.id)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-              <path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>
-            </svg>
-          </button>
-        </div>
-      </nav>
-      <footer>
-        <span class="workspace-label">个人工作区</span>
-        <button v-if="hasModelSettings" class="outline" @click="showVersions()" title="查看已保存的交易系统和复盘，或恢复旧版本">版本历史</button>
-        <ModelSettings v-if="hasModelSettings" :profiles="profiles" @changed="profiles=$event" @logs="records?.open(active)"/>
-        <BridgeProbe><label v-if="ready" class="simulate"><input v-model="failNext" type="checkbox">模拟下一次请求失败</label></BridgeProbe>
-      </footer>
-    </aside>
-    <main @paste="paste">
+  <div class="workspace" :class="{collapsed:!visible}">
+    <Sidebar ref="sidebar" :sessions="summaries" :current="active" :views="views" :ready="ready" :platform="platform"
+      :journal="journal" @library="openLibrary()" @create="journal=false;platform=false;create()" @choose="locate" @edit="editSession" @remove="previewDelete" @toggle="visible=false" @observe="journal=false;platform=true;if(narrow.matches)visible=false">
+      <ModelSettings ref="settings" :profiles="profiles" @changed="profiles=$event" @documents="showVersions()"/>
+    </Sidebar>
+    <button v-if="visible" class="scrim" aria-label="关闭导航" @click="visible=false"/>
+    <Journal :sessions="summaries.map(s=>s.id)" ref="library" v-show="journal" @chat="tradeChat" @locate="locate" @open="(f,e,group)=>viewer?.open(f,e,1,group)">
+      <IconButton v-if="journal&&!visible" label="打开会话栏" @click="visible=true"><PanelLeftOpen/></IconButton>
+      <IconButton v-if="journal" label="返回对话" @click="journal=false"><ArrowLeft/></IconButton>
+    </Journal>
+    <main v-show="!platform&&!journal" class="chat" :class="{fresh:!view?.turns.length}" @paste="paste"
+      @dragover.prevent="dragging=!!$event.dataTransfer?.types.includes('Files')" @dragleave.self="dragging=false" @drop.prevent="dragging=false;drop($event)">
       <header class="topbar">
-        <div class="heading">
-          <button id="nav-toggle" ref="navToggle" class="icon" aria-controls="navigation" :aria-expanded="navigationOpen" aria-label="打开会话栏" @click="toggleNavigation">☰</button>
-          <div><p class="breadcrumb">个人工作区　/　对话</p><h1 :title="title">{{ title }}</h1></div>
-        </div>
+        <IconButton v-if="!visible" id="nav-toggle" label="打开会话栏" @click="visible=true"><PanelLeftOpen/></IconButton>
+        <h1 v-if="view?.turns.length" :title="title">{{title}}</h1>
+        <IconButton v-if="view?.turns.length && hasModelSettings" class="refresh-title"
+          :label="titling.has(active)?'正在生成标题':'根据对话生成标题'" :aria-busy="titling.has(active)"
+          :disabled="titling.has(active)||!!running||switching||view.busy" @click="refreshTitle"><RefreshCw/></IconButton>
       </header>
       <section id="stream" ref="stream" aria-label="对话消息" @scroll="trackPosition">
-        <div v-if="!view?.turns.length" class="empty">
-          <i class="brandmark" aria-hidden="true"><b/><b/><b/></i>
-          <h2>聊聊这笔交易</h2>
-          <p>贴一张行情截图，或写下刚才的交易观察。</p>
-        </div>
-        <div v-else class="messages">
-          <article v-for="t in view.turns" :key="t.user.turn" :data-turn="t.user.turn">
-            <div class="message-source" :id="'message-' + (t.user.id ?? t.user.turn)" tabindex="-1">
-              <p v-if="t.user.text" class="user-message">{{ t.user.text }}</p>
-              <div v-if="t.user.attachments?.length" class="message-files">
-                <MaterialCard v-for="file in t.user.attachments" :key="file.id" :file="file" @open="viewer?.open(file, $event)" />
-              </div>
-            </div>
-            <div class="reply" :data-status="t.reply.status">
-              <header><strong>Traderoor</strong>
-                <button v-if="hasModelSettings" class="log-link" @click="records?.open(active,t.user.turn)">
-                  {{ t.reply.elapsed_ms != null ? (t.reply.elapsed_ms/1000).toFixed(2)+' s · ' : '' }}{{ t.reply.record_error ? '记录保存异常' : '运行记录' }}
-                </button>
-              </header>
-              <details v-if="t.reply.stages?.length" class="turn-details stages">
-                <summary>处理摘要</summary>
-                <p v-for="(stage,i) in t.reply.stages" :key="i">{{ stage }}</p>
-              </details>
-              <details class="turn-details">
-                <summary>{{ t.reply.actions.length ? '工具与来源 · ' + t.reply.actions.length : '本轮来源' }}</summary>
-      <ol v-if="t.reply.actions.length" class="actions" :data-turn="t.user.turn">
-        <li v-for="action in t.reply.actions" :key="action.id ?? action.name"><strong>{{ action.name }}</strong>
-          <small>{{ labels[action.status] }}</small><div>{{ action.path }} {{ action.base }} {{ action.risk ? risks[action.risk] : '' }} {{ action.decision }} {{ action.reason }}</div><div>{{ action.result }}</div>
-          <details v-if="action.detail"><summary>查看结果</summary><pre>{{ action.detail }}</pre></details>
-          <button v-if="action.version" @click="showVersions(action.version)">查看版本</button>
-          <button v-if="action.source" @click="source(action.source, $event, action.line)">打开原件</button></li>
-      </ol>
-      <section class="sources">
-        <h3>本轮来源</h3>
-        <button v-if="t.reply.rules_id" class="outline" @click="showVersions(t.reply.rules_id)">交易系统 · {{ t.reply.rules_version }}</button>
-        <small v-else-if="t.reply.rules_version">{{ t.reply.rules_path }} · {{ t.reply.rules_version }}</small>
-        <button class="outline message-link" @click="locateMessage(t.user.id ?? t.user.turn)">定位原始消息</button>
-        <button v-for="file in t.user.attachments" :key="file.id" class="outline source-link" :data-material="file.id"
-          @click="viewer?.open(file, $event, file.line)">{{ file.name }}{{ file.kind === 'text' ? ' · 第 ' + file.line + ' 行' : ' · 原图' }}</button>
-      </section>
-              </details>
-              <section v-if="t.reply.assessment" class="assessment" aria-label="截图规则核对">
-                <strong>{{ t.reply.assessment.outcome }}</strong>
-                <div v-for="check in t.reply.assessment.checks" :key="check.rule">
-                  <button class="outline rule-ref" @click="showVersions(t.reply.assessment.version_id, check.rule)">{{ check.rule }} · {{ t.reply.rules_version }}</button>
-                  {{ check.status }} · {{ check.evidence }}
-                  <button class="outline evidence-ref" @click="source(check.image, $event)">查看截图</button>
-                </div>
-                <p v-if="t.reply.assessment.question">{{ t.reply.assessment.question }}</p>
-                <button v-if="t.user.turn === latestJudgment" class="outline" :disabled="!!running" @click="beginCloseReview">收盘复盘</button>
-              </section>
-              <ChatMarkdown v-else :text="t.reply.text" />
-              <div v-if="t.reply.source_images?.length" class="reply-images" aria-label="引用原图">
-                <MaterialCard v-for="file in t.reply.source_images" :key="file.id" :file="file" @open="viewer?.open(file, $event)" />
-              </div>
-              <section v-if="t.reply.close_review" aria-label="收盘复盘记录">
-                <button v-if="t.reply.close_review.note_id" class="outline" @click="showVersions(t.reply.close_review.note_id)">打开收盘复盘</button>
-                <button class="outline" @click="showVersions(t.reply.close_review.judgment_version)">判断时的规则</button>
-                <button class="outline" @click="showVersions(t.reply.close_review.base)">变更前版本</button>
-                <button v-if="t.reply.close_review.published" class="outline" @click="showVersions(t.reply.close_review.published)">已发布版本</button>
-                <p v-for="change in t.reply.close_review.changes" :key="change.rule">
-                  {{ change.rule }} · {{ change.kind }} · {{ change.before || '（新增）' }} → {{ change.after || '（停用）' }}
-                  <br>{{ change.reason }} · 「{{ change.quote }}」
-                </p>
-                <button v-for="(ref, i) in t.reply.close_review.refs" :key="ref" class="outline" @click="source(ref, $event)">
-                  {{ i === 0 ? '原判断所在轮' : i === 1 ? '收盘说明' : '证据 ' + (i - 1) }}
-                </button>
-              </section>
-              <button v-for="item in t.reply.cases" :key="item.id" class="outline case-ref" @click="showVersions(item.id)">{{ item.path }} · {{ item.version }}</button>
-              <section v-if="t.reply.approval" class="approval">
-                <strong>等待审批 · {{ t.reply.approval.tool }} · {{ risks[t.reply.approval.risk] }}</strong>
-                <p>{{ t.reply.approval.path }} {{ t.reply.approval.base }} {{ t.reply.approval.line ? '第 ' + t.reply.approval.line + ' 行' : '' }}</p>
-                <p>{{ t.reply.approval.reason }}</p>
-                <p v-if="t.reply.approval.tool === 'read'">读取结果将发送至 {{ t.reply.approval.endpoint }}</p>
-                <details><summary>查看完整提案</summary><pre>{{ t.reply.approval.preview }}</pre></details>
-                <button class="outline" @click="decide(t, true)">仅批准这次</button>
-                <button class="outline" @click="decide(t, false)">拒绝</button>
-              </section>
-              <small v-if="t.reply.status !== 'complete'" role="status">{{ t.reply.error || (t.reply.status === 'running' ? (t.reply.approval ? '等待审批' : 'Agent思考中…') : labels[t.reply.status]) }}</small>
-              <button v-if="t.reply.status === 'failed'" class="outline retry" :disabled="switching || !!running || view.busy" @click="control(t, 'retry')">重试本轮</button>
-            </div>
-          </article>
+        <div v-if="!view?.turns.length" class="empty"><BrandMark/><h2>聊聊这笔交易</h2></div>
+        <div v-else ref="messages" class="messages">
+          <ChatTurn v-for="t in view.turns" :key="t.user.turn" :turn="t" :latest="latestJudgment===t.user.turn" :logs="hasModelSettings"
+            :busy="switching||view.busy||approving||!!running&&running.user.turn!==t.user.turn"
+            @open="(f,e,group)=>viewer?.open(f,e,f.line,group)" @version="showVersions" @source="source" @decide="decide(t,$event)"
+            @trade="openLibrary" @locate="locateMessage" @review="beginCloseReview" @retry="control(t,'retry')" @trace="records?.open(active,t.user.turn,t.reply.attempt)"/>
         </div>
       </section>
       <div class="compose-wrap">
-        <div id="composer">
-          <p v-if="error" role="alert">{{ error }} <button @click="error = ''">关闭</button></p>
-          <div v-if="view?.attachments.length" class="draft-files">
-            <MaterialCard v-for="(file, i) in view.attachments" :key="file.id" :file="file" removable
-              @remove="view.attachments.splice(i, 1)" @open="viewer?.open(file, $event)" />
-          </div>
-          <div v-if="view?.importErrors.length" class="import-errors" role="alert">
-            <p v-for="(message, i) in view.importErrors" :key="i">{{ message }}</p>
-            <button @click="view.importErrors = []">关闭提示</button>
-          </div>
-          <small v-if="view?.importing" role="status">正在导入附件…</small>
-          <textarea v-if="view" :key="active" id="draft" ref="draft" v-model="view.draft" rows="2" aria-label="消息"
-            placeholder="发一张行情截图，或说说这笔交易" @keydown="onKey"
-            @compositionstart="composing = true" @compositionend="composing = false"></textarea>
-          <textarea v-else id="draft" rows="2" aria-label="消息" readonly placeholder="在桌面窗口中开始对话"></textarea>
-          <div v-if="profile" class="context-meter">
-            <span>上下文 · 上次输入 {{ lastContext?.prompt ?? '未知' }} / {{ profile.limit ?? '未知' }} tokens{{ percentage }}</span>
-            <span title="按文本字节数估算，每张图暂按 1024 tokens 估算。工具结果来自上次请求，已计入实际输入。">估算 · 草稿 {{ draftEstimate }}　附件 {{ attachmentEstimate }}　上次工具 {{ lastContext?.tools ?? '未知' }}</span>
-            <span v-if="lastContext?.compressed">已压缩 {{ lastContext.compressed }} 轮</span>
-          </div>
-          <div class="compose-tools">
-            <input ref="picker" hidden type="file" multiple accept=".png,.jpg,.jpeg,.txt,.md" @change="picked">
-            <button :disabled="!ready" @click="pick">＋ 附件</button>
-            <div v-if="profile" class="profile-bar">
-              <select aria-label="对话模型" :disabled="switching" :value="profile.id" @change="chooseProfile($event,'id')">
-                <option v-for="p in profiles.profiles" :key="p.id" :value="p.id">{{ p.label }}</option>
-              </select>
-              <select v-if="profile.efforts.length" aria-label="思考档位" :disabled="switching" :value="profile.effort" @change="chooseProfile($event,'effort')">
-                <option value="default">思考 · 默认</option>
-                <option v-for="e in profile.efforts" :key="e" :value="e">思考 · {{ levels[e] }}</option>
-              </select>
-            </div>
-            <button v-if="running" class="stop outline" :disabled="view.busy" @click="control(running, 'stop')">停止生成</button>
-            <button v-else class="send" :disabled="switching || !view || view.busy || !!view.importing || (!view.draft.trim() && !view.attachments.length)" @click="send">发送 ↑</button>
-          </div>
-        </div>
+        <IconButton v-if="away" class="jump" label="回到最新消息" @click="bottom"><ArrowDown/></IconButton>
+        <ChatComposer ref="composer" :view="view" :active="active" :profiles="profiles" :running="!!running" :switching="switching" :models="hasModelSettings"
+          @send="submit" @stop="running&&control(running,'stop')" @import="importFiles" @open="(f,e)=>viewer?.open(f,e,f.line,view.attachments)"
+          @select="chooseProfile" @manage="settings?.open()"/>
+        <label v-if="ready&&!hasModelSettings" class="simulate"><input v-model="failNext" type="checkbox">模拟下一次请求失败</label>
       </div>
+      <div v-if="dragging" class="drop">松开以添加附件</div>
     </main>
+    <RunRecords ref="records" :active="platform" :sessions="summaries" @navigate="journal=false;platform=true" @locate="locate">
+      <template #navigation>
+        <IconButton v-if="!visible" label="打开会话栏" @click="visible=true"><PanelLeftOpen/></IconButton>
+        <IconButton label="返回对话" @click="platform=false"><ArrowLeft/></IconButton>
+      </template>
+    </RunRecords>
+    <div v-if="error" role="alert" class="toast">{{error}}<IconButton label="关闭" @click="error=''"><X/></IconButton></div>
     <dialog ref="deleteDialog" @close="deletion = undefined" class="material-viewer delete-confirm" aria-labelledby="delete-title" @cancel="deleting && $event.preventDefault()">
       <template v-if="deletion">
         <h2 id="delete-title">删除对话「{{ deletion.title }}」？</h2>
-        <small>会话 {{ deletion.id.slice(0,8) }} · {{ deletion.turns }} 轮</small>
+        <small>共 {{ deletion.turns }} 轮</small>
         <p>将移除会话、草稿和运行记录，删除后无法恢复。</p>
         <p v-if="deletion.running">当前生成将停止。{{ deletion.waiting ? '待审批操作也会失效。' : '' }}</p>
         <p v-if="deletion.documents.length">保留文档引用的 {{ deletion.references }} 条原始消息和 {{ deletion.cited }} 份附件。</p>
@@ -418,11 +303,11 @@ onUnmounted(() => {
       <pre>{{ archive?.evidence }}</pre>
       <MaterialCard v-for="file in archive?.attachments" :key="file.id" :file="file" @open="viewer?.open(file, $event)" />
     </dialog>
-    <RunRecords v-if="hasModelSettings" ref="records" :sessions="summaries"/>
+
     <dialog v-if="hasModelSettings" ref="historyDialog" class="material-viewer" aria-label="文档版本">
       <header><h2>交易系统与复盘的版本历史</h2><button @click="historyDialog?.close()">关闭</button></header>
       <p v-if="!versions.length">工作区还没有已提交的文件。</p>
-      <div v-for="v in versions" :key="v.id"><button :disabled="!v.hash" @click="showVersions(v.id)">{{ v.path }} · {{ v.version }} {{ v.hash ? '' : '已删除' }}</button></div>
+      <div v-for="v in versions.filter(v=>!snapshot||v.path===snapshot.path)" :key="v.id"><button :disabled="!v.hash" @click="showVersions(v.id)">{{ v.path }} · {{ v.version }} {{ v.hash ? '' : '已删除' }}</button></div>
       <section v-if="snapshot"><h3>{{ snapshot.path }} · {{ snapshot.version }}</h3><pre>{{ snapshotParts.before }}<mark v-if="snapshotParts.rule" ref="ruleMark">{{ snapshotParts.rule }}</mark>{{ snapshotParts.after }}</pre>
         <button v-for="ref in snapshot.sources" :key="ref" @click="source(ref, $event)">{{ ref }}</button>
         <button @click="restoreDraft">在对话中申请恢复</button></section>

@@ -73,7 +73,7 @@ def check(root, server):
                     t.wait("statusOfReply()==='complete'")
                     action = bridge.get_session(t.js("current()"))["turns"][-1]["reply"]["actions"][-1]
                     if name == "write":
-                        t.click("article:last-child .turn-details:not(.stages) summary")
+                        t.click("article:last-child .actions summary")
                         t.click("article:last-child .actions li button")
                         t.wait("document.querySelector('dialog[aria-label=文档版本]').open")
                         t.click("dialog[aria-label=文档版本] section button")

@@ -1,7 +1,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 
 export type Status = 'running' | 'complete' | 'failed' | 'stopped'
-interface Summary { id: string; title: string; updated: string }
+export interface Summary { pinned?:boolean; id: string; title: string; updated: string }
 export interface Deletion {
   id:string; title:string; turns:number; documents:string[]; references:number; materials:number
   cited:number; running:boolean; waiting:boolean; revision:string
@@ -10,7 +10,9 @@ export interface Material {
   estimated?: number
   id: string; name: string; path: string; kind: 'text' | 'image'; line?: number; excerpt?: string
 }
-interface UserMessage { created?: string; id?: string; turn: string; text: string; attachments?: Material[] }
+export type TradeRef = {id:string; label:string}
+export type TradeLink = Pick<import('./journal/trades').Trade, 'trade_id'|'symbol'|'day'|'side'|'pnl'|'unit'>
+interface UserMessage { trade?:TradeRef; created?: string; id?: string; turn: string; text: string; attachments?: Material[] }
 export interface Version { id: string; path: string; version: string; hash: string | null }
 export interface Snapshot extends Version { content: string; sources: string[] }
 export interface Approval { id: string; tool: string; path: string; preview: string; reason: string; risk: string; base: string; endpoint: string; line?: number }
@@ -36,6 +38,7 @@ export interface Reply {
   elapsed_ms?: number
   created?: string
   stages?: string[]
+  thoughts?: Record<string,{text:string;summary:boolean}>
   source_images?: Material[]
   close_review?: { base: string; note_id?: string; published?: string; judgment_version: string; refs: string[]
     changes: { kind: string; rule: string; before: string; after: string; reason: string; quote: string }[] }
@@ -47,10 +50,11 @@ export interface Reply {
   rules_version?: string
   model?: string
   turn: string; attempt: string; text: string; status: Status; error?: string
-  actions: { detail?: string; id?: string; decision?: string; path?: string; reason?: string; base?: string; version?: string; source?: string; line?: number; risk?: string; name: string; status: Status | "waiting"; result: string }[]
+  actions: { trades?:TradeLink[]; text_offset?:number; trade_id?:string; detail?: string; id?: string; decision?: string; path?: string; reason?: string; base?: string; version?: string; source?: string; line?: number; risk?: string; name: string; status: Status | "waiting"; result: string }[]
 }
 export interface Turn { user: UserMessage; reply: Reply }
 interface Api {
+  list_trades():Promise<import("./journal/trades").Trade[]>
   deletion_preview(session:string): Promise<Deletion | null>
   delete_session(session:string, revision:string): Promise<{deleted?:boolean; cleanup_pending?:boolean; error?:string}>
   model_profiles(): Promise<Profiles>
@@ -65,12 +69,14 @@ interface Api {
   save_model_settings(url: string, model: string, key: string): Promise<ModelSettings | {error: string}>
   probe_model(kind: string): Promise<{ok: boolean; message: string}>
   echo(value: string): Promise<string>
+  update_session(id:string, title:string|null, pinned:boolean|null): Promise<Summary>
+  generate_title(id:string): Promise<Summary | {error:string}>
   list_sessions(): Promise<Summary[]>
   create_session(): Promise<Summary>
   get_session(id: string): Promise<{ summary: Summary; turns: Turn[] }>
   import_material(name: string, encoded: string): Promise<Material>
   read_material(id: string, thumbnail: boolean): Promise<string>
-  send(id: string, text: string, fail: boolean, attachments: string[], judgment: boolean): Promise<Turn & { summary: Summary }>
+  send(id: string, text: string, fail: boolean, attachments: string[], judgment: boolean, tradeId?:string): Promise<Turn & { summary: Summary }>
   reply_state(id: string, turn: string): Promise<Reply>
   stop(id: string, turn: string, attempt: string): Promise<Reply>
   retry(id: string, turn: string): Promise<Reply>
@@ -80,7 +86,8 @@ declare global {
   interface Window { pywebview?: { api?: Api } }
 }
 
-interface SessionView {
+export interface SessionView {
+  trade?:TradeRef
   restored?: string; turns: Turn[]; draft: string; selected: string; busy: boolean
   attachments: Material[]; importing: number; importErrors: string[]
 }
@@ -95,6 +102,7 @@ function readFile(file: File): Promise<string> {
 }
 
 export function useConversations() {
+  const journalRevision=ref(0)
   const summaries = ref<Summary[]>([])
   const views = reactive<Record<string, SessionView>>({})
   const active = ref('')
@@ -120,9 +128,17 @@ export function useConversations() {
       .sort((a, b) => b.updated.localeCompare(a.updated))
   }
 
+  async function editSession(id:string, title:string|null, pinned:boolean|null) {
+    try {
+      const updated = await api().update_session(id, title, pinned)
+      if (summaries.value.some(s => s.id === id)) remember(updated)
+    } catch (e) { report(e) }
+  }
+
   function recoverDraft(id:string, turn:Turn) {
     const state = views[id]
     if (!state || !turn.reply.recovery || state.draft || state.importing || state.attachments.length) return
+    state.trade = turn.user.trade
     state.draft = turn.user.text
     state.attachments = [...(turn.user.attachments ?? [])]
     state.restored = turn.user.turn
@@ -137,7 +153,12 @@ export function useConversations() {
         await new Promise(resolve => setTimeout(resolve, 120))
         if (closed || !views[id] || turn.reply.status !== 'running' || turn.reply.attempt !== attempt) break
         const reply = await api().reply_state(id, turn.user.turn)
-        if (turn.reply.status === 'running' && turn.reply.attempt === attempt) turn.reply = reply
+        if (turn.reply.status === 'running' && turn.reply.attempt === attempt) {
+          const changed=reply.actions.some(a=>a.name==='trade_journal'&&a.status==='complete'
+            && !turn.reply.actions.some(old=>old.id===a.id&&old.status==='complete'))
+          turn.reply = reply
+          if(changed)journalRevision.value++
+        }
       }
       recoverDraft(id, turn)
     } catch (e) {
@@ -173,7 +194,7 @@ export function useConversations() {
       const summary = await api().create_session()
       remember(summary)
       cache(summary.id, [])
-      if (request === selection) active.value = summary.id
+      if (request === selection) {active.value = summary.id;return summary.id}
     } catch (e) { report(e) }
   }
 
@@ -226,6 +247,8 @@ export function useConversations() {
     const id = active.value
     const state = views[id]
     if (!state || state.busy || state.importing || running.value || (!state.draft.trim() && !state.attachments.length)) return
+    const trade = state.trade
+    state.trade = undefined
     const text = state.draft
     const fail = failNext.value
     const attachments = state.attachments
@@ -235,12 +258,13 @@ export function useConversations() {
     state.restored = undefined
     failNext.value = false
     try {
-      const { summary, user, reply } = await api().send(id, text, fail, attachments.map(m => m.id), false)
+      const { summary, user, reply } = await api().send(id, text, fail, attachments.map(m => m.id), false, trade?.id)
       remember(summary)
       state.turns.push({ user, reply })
       state.selected = user.turn
       void poll(id, state.turns[state.turns.length - 1])
     } catch (e) {
+      state.trade = trade
       state.draft = text + state.draft
       state.attachments.unshift(...attachments)
       report(e)
@@ -277,5 +301,5 @@ export function useConversations() {
     closed = true
     window.removeEventListener('pywebviewready', initialize)
   })
-  return { removeSession, views, summaries, active, view, ready, error, failNext, running, selected, choose, create, send, control, importFiles }
+  return { journalRevision, editSession, removeSession, views, summaries, active, view, ready, error, failNext, running, selected, choose, create, send, control, importFiles }
 }

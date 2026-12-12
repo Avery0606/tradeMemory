@@ -1,0 +1,68 @@
+.journal{height:100dvh;overflow:auto;container-type:inline-size;animation:fade .2s}
+.bar,.tabs{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header.bar{min-height:64px;padding:12px 24px}
+.range,.bar b,dialog header button,.primary{margin-left:auto}
+.content{width:min(1360px,93%);margin:14px auto 60px}
+.tabs{gap:4px;padding:4px;background:var(--sidebar);border-radius:12px}
+.tabs button{padding:7px 16px;color:var(--muted)}
+.tabs [aria-pressed=true]{color:var(--ink);background:var(--surface);box-shadow:0 1px 4px #26251e14;font-weight:600}
+.metrics{display:grid;grid-template-columns:1.4fr repeat(3,1fr);margin:28px 0 10px}
+.metrics div{min-width:0;padding:0 2.5cqw;border-left:1px solid var(--border)}
+.metrics div:first-child{padding-left:0;border:0}
+.metrics strong{font-size:clamp(22px,2.7cqw,36px);letter-spacing:-.035em;font-weight:600;display:block;overflow-wrap:anywhere}
+.gain{color:var(--success)}
+.loss,[role=alert]{color:var(--danger)}
+.caption{display:block;border-bottom:1px solid var(--border);padding-bottom:22px;margin-bottom:20px}
+.filters{margin:0 0 18px}
+.filters input{margin-right:auto;width:min(280px,100%)}
+.gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.tile{border:1px solid var(--border);background:var(--surface);border-radius:16px;text-align:left;overflow:hidden;position:relative;transition:box-shadow .22s,transform .24s var(--ease)}
+.tile:not(:disabled):hover{background:var(--surface);transform:translateY(-3px);box-shadow:var(--shadow)}
+.cards-move,.cards-enter-active{transition:transform .28s var(--ease),opacity .24s}
+.cards-enter-from{transform:translateY(7px);opacity:0}
+.body{padding:16px 18px 12px}
+.body b,.result b{font-size:18px;font-weight:600;overflow-wrap:anywhere}
+.body h3{font-size:17px}
+.count{position:absolute;top:10px;right:10px;color:white;background:#20211cba;display:flex;gap:5px;align-items:center;padding:3px 8px;border-radius:6px;font-size:12px}
+.count svg{width:14px}
+.prices{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0;overflow-wrap:anywhere}
+.prices small{display:block}
+.tail{flex-wrap:nowrap;border-top:1px solid var(--border);padding-top:10px;justify-content:space-between}
+.tail small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tail small+small{flex:none}
+.zero{display:grid;place-items:center;gap:14px;padding:14vh 12px;color:var(--muted);text-align:center}
+.zero svg{width:36px;height:36px;color:var(--accent)}
+.more{display:flex;margin:20px auto}
+.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.calendar>small{text-align:center}
+.calendar button{border:1px solid var(--border);padding:10px;min-height:92px;display:flex;flex-direction:column;justify-content:space-between;align-items:start;overflow-wrap:anywhere;text-align:left;background:color-mix(in srgb,currentColor var(--heat),var(--surface))}
+.calendar button:not(:disabled):hover{box-shadow:inset 0 0 0 1px currentColor;transform:translateY(-2px)}
+.calendar span{color:var(--ink);font-size:13px}
+.calendar b{max-width:100%;font-size:clamp(12px,1.4cqw,18px)}
+dialog{width:min(660px,94vw);padding:20px;overflow:auto;overflow-wrap:anywhere}
+dialog header.bar{padding:0 0 14px;min-height:0}
+.large{width:100%;display:block;cursor:zoom-in}
+.strip{display:flex;gap:8px;overflow:auto;padding:6px 2px}
+.strip button{flex:0 0 78px;border:2px solid transparent;overflow:hidden}
+.strip [aria-pressed=true]{border-color:var(--accent)}
+.result{margin-top:16px}
+dialog p{margin:12px 0 20px;white-space:pre-wrap;line-height:1.75}
+@container(max-width:930px){
+ .gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+}
+@container(max-width:640px){
+ .gallery{grid-template-columns:minmax(0,1fr)}
+ .metrics{grid-template-columns:1fr 1fr;row-gap:14px;margin-top:18px}
+ .metrics div:nth-child(odd){padding-left:0;border:none}
+ .controls{gap:12px}
+ .tabs{width:100%;flex-wrap:nowrap}
+ .tabs button{flex:1;padding:8px 0;font-size:13px}
+ .filters input{width:100%}
+ .filters select{flex:1}
+ .journal>header{padding:8px 12px;gap:4px}
+ .calendar{gap:3px}
+ .calendar button{padding:4px 2px;min-height:72px;align-items:center;text-align:center}
+ .calendar b{font-size:11px;font-variant-numeric:proportional-nums}
+ .calendar small{font-size:10px}
+ dialog{padding:14px}
+}

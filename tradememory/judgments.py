@@ -47,6 +47,8 @@ async def structured(config, instruction, content, schema):
 def route(user, previous):
     text = user["text"]
     images = [f["id"] for f in user.get("attachments", []) if f["kind"] == "image"]
+    if user.get("trade") or re.search(r"复盘库|记一?单|记一下这单|记录这笔交易|盈亏日历|交易统计", text):
+        return "", None, []
     closing = re.match(r"^\s*(?:请|帮我|请帮我)?(?:做(?:一次|一下)?|整理|记录|保存|开始)?(?:收盘复盘|收盘总结|复盘这笔|补充复盘)", text)
     if closing and not re.search("不(?:要|用).*复盘|只讨论|先讨论|只问|怎么复盘|是什么|怎么做", text):
         last_judgment = next((t for t in reversed(previous) if t["reply"].get("assessment")
@@ -86,6 +88,7 @@ async def assess(agent, prior, images, emit):
     parts = [{"type": "text", "text": json.dumps(context, ensure_ascii=False)}]
     for uid in images:
         source = "material:" + uid
+        emit("action", {"id": uid, "name": "读取判断截图", "source": source, "status": "running", "result": ""})
         parts.extend([{"type": "text", "text": source},
                       {"type": "image_url", "image_url": {"url": agent.bridge._materials.read(uid, False)}}])
         emit("action", {"id": uid, "name": "读取判断截图", "source": source, "status": "complete", "result": "已载入原图"})

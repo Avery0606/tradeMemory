@@ -1,93 +1,226 @@
 <script setup lang="ts">
-import { computed, ref, nextTick } from 'vue'
-import type { Profile, Profiles } from './conversations'
+import { computed, nextTick, ref } from 'vue'
+import { Activity, Check, HardDrive, Palette, Server, Settings, SlidersHorizontal, X } from 'lucide-vue-next'
+import type { Profiles } from './conversations'
+import IconButton from './ui/IconButton.vue'
+import BridgeProbe from './BridgeProbe.vue'
+import ModelEditor from './settings/ModelEditor.vue'
+import { usePreferences } from './settings/usePreferences'
+
 const props = defineProps<{ profiles: Profiles }>()
-const emit = defineEmits<{ changed: [profiles: Profiles]; logs: [] }>()
+const emit = defineEmits<{ documents:[]; changed: [profiles: Profiles] }>()
+const tabs = [
+  { id: 'models', title: '模型与服务商', icon: Server },
+  { id: 'general', title: '通用', icon: SlidersHorizontal },
+  { id: 'appearance', title: '外观与交互', icon: Palette },
+  { id: 'data', title: '本地数据', icon: HardDrive },
+  { id: 'diagnostics', title: '高级与诊断', icon: Activity },
+] as const
+const palettes = [{ id: 'warm', label: '暖灰' }, { id: 'neutral', label: '清白' }] as const
+const sizes = [15, 16, 18] as const
+type Tab = typeof tabs[number]['id']
+const tab = ref<Tab>('models')
 const dialog = ref<HTMLDialogElement>()
-const blank = (): Profile => ({ id:'', label:'', model:'', base_url:'', has_key:false, limit:null, protocol:'default', efforts:[], effort:'default' })
-const form = ref(blank())
-const key = ref(''), notice = ref('')
-const saved = computed(() => props.profiles.profiles.find(p => p.id === form.value.id))
-const choices: Record<string, string[]> = { default:[], effort:['off','medium','high','xhigh'], thinking:['off','on'], deepseek:['off','high','max'] }
-const captions: Record<string,string> = {off:'关闭',on:'开启',medium:'中', high:'高',xhigh:'Extra',max:'Max'}
-const results = ref<Record<string, string>>({})
-const mode = ref('ask')
-async function changeMode(event: Event) {
-  try { mode.value = await api().approval_mode((event.target as HTMLSelectElement).value) }
-  catch { notice.value = '审批偏好保存失败' }
-}
-const pending = ref(false)
-const dirty = computed(() => JSON.stringify(saved.value) !== JSON.stringify(form.value) || !!key.value)
-const checks = [{id:'text', label:'文本连接'}, {id:'image', label:'图片输入'}, {id:'tools', label:'工具调用'}]
+const body = ref<HTMLElement>()
+const editor = ref<InstanceType<typeof ModelEditor>>()
+const confirmDialog = ref<HTMLDialogElement>()
+const confirmation = ref<{ title: string; detail: string; action: string; accept: () => void }>()
+const active = computed(() => props.profiles.profiles.find(p => p.id === props.profiles.active))
+const { preferences, volatile } = usePreferences()
+
+const mode = ref('')
+const modeError = ref('')
+const updatingMode = ref(false)
+const storage = ref<{ sessions: number; versions: number }>()
+const loading = ref(false)
 const api = () => window.pywebview!.api!
-function fill(id: string) {
-  const item = props.profiles.profiles.find(p => p.id === id) ?? blank()
-  form.value = { ...item, efforts: [...item.efforts] }
-  key.value = notice.value = ''
-  results.value = {}
+
+async function approvalMode(event?: Event) {
+  const selector = event?.target as HTMLSelectElement | undefined
+  updatingMode.value = true
+  modeError.value = ''
+  try { mode.value = await api().approval_mode(selector?.value) }
+  catch {
+    modeError.value = selector ? '更改失败，审批方式未更新。' : '未能读取审批方式。'
+    if (selector) selector.value = mode.value
+  } finally { updatingMode.value = false }
 }
-async function open() {
-  fill(props.profiles.active)
-  try { mode.value = await api().approval_mode() }
-  catch { notice.value = '读取配置失败' }
+async function loadStorage() {
+  if (loading.value) return
+  loading.value = true
+  storage.value = undefined
+  try {
+    const [sessions, versions] = await Promise.all([api().list_sessions(), api().versions()])
+    storage.value = { sessions: sessions.length, versions: versions.length }
+  } catch { /* Show an explicit retry instead of empty counts. */ }
+  finally { loading.value = false }
+}
+function select(target: Tab) {
+  tab.value = target
+  if (target === 'data') void loadStorage()
+  if (body.value) body.value.scrollTop = 0
+}
+function open(target: Tab = 'models') {
+  if (dialog.value?.open) {
+    select(target)
+    return
+  }
+  editor.value?.reset(props.profiles.active)
+  select(target)
+  if (!updatingMode.value) void approvalMode()
   dialog.value?.showModal()
 }
-async function save(action = 'save') {
-  if (action === 'delete' && !confirm('删除此模型配置和对应的凭据？')) return
-  pending.value = true
-  try {
-    const response = await api().update_profile(action, { ...form.value, key:key.value })
-    if ('error' in response) { notice.value = response.error; return }
-    emit('changed', response)
-    await nextTick()
-    fill(response.active)
-    notice.value = action === 'save' ? '已保存' : '已删除'
-  } catch { notice.value = '保存失败' }
-  finally { pending.value = false }
+async function confirm(title: string, detail: string, action: string, accept: () => void) {
+  confirmation.value = { title, detail, action, accept }
+  await nextTick()
+  confirmDialog.value?.showModal()
 }
-async function probe(id: string) {
-  pending.value = true
-  results.value[id] = '检测中…'
-  try { results.value[id] = (await api().probe_model(id)).message }
-  catch { results.value[id] = '检测失败，请重试。' }
-  finally { pending.value = false }
+function close() {
+  if (editor.value?.pending) return
+  if (editor.value?.dirty) {
+    void confirm('放弃尚未保存的更改？', '模型表单中的修改尚未保存。', '放弃更改', () => dialog.value?.close())
+  } else dialog.value?.close()
 }
+function resetEditor() {
+  if (!dialog.value?.open) editor.value?.reset(props.profiles.active)
+}
+defineExpose({ open })
 </script>
+
 <template>
-  <button class="icon" id="model-settings" aria-label="模型设置" title="模型设置" @click="open">⚙</button>
-  <dialog ref="dialog" class="material-viewer model-settings" aria-labelledby="model-title" @close="key = ''" @keydown.esc.stop>
-    <header><h2 id="model-title">模型设置</h2><button class="outline" @click="dialog?.close()">关闭</button></header>
-    <div class="profile-bar">
-      <select aria-label="编辑配置" :value="form.id" @change="fill(($event.target as HTMLSelectElement).value)">
-        <option value="">新增模型</option>
-        <option v-for="p in profiles.profiles" :key="p.id" :value="p.id">{{ p.label }}</option>
-      </select>
-      <button @click="fill('')">＋ 新增</button>
-      <button v-if="form.id" @click="save('delete')" :disabled="pending">删除</button>
-      <button @click="dialog?.close(); emit('logs')">运行记录</button>
-    </div>
-    <form @submit.prevent="save()">
-      <label>显示名<input v-model="form.label" placeholder="默认使用模型名"></label>
-      <label>Base URL<input id="model-url" v-model="form.base_url" required></label>
-      <label>模型名<input id="model-name" v-model="form.model" required></label>
-      <label>API Key<input id="model-key" v-model="key" type="password" autocomplete="new-password" :placeholder="saved?.has_key && form.base_url === saved.base_url ? '已配置，留空沿用' : '输入此端点的 Key'"></label>
-      <label>上下文上限（可选）<input type="number" min="1" v-model.number="form.limit"></label>
-      <label>思考参数<select v-model="form.protocol" @change="form.efforts = []">
-        <option value="default">端点默认</option><option value="effort">reasoning_effort</option>
-        <option value="thinking">thinking 开关</option><option value="deepseek">DeepSeek thinking + effort</option>
-      </select></label>
-      <div v-if="form.protocol !== 'default'" class="profile-bar">支持档位
-        <label v-for="level in choices[form.protocol]" :key="level"><input type="checkbox" v-model="form.efforts" :value="level">{{ captions[level] }}</label>
+  <button class="nav-link" id="model-settings" aria-label="设置" title="设置" @click="open()"><Settings :size="18" /><span>设置</span></button>
+  <Teleport to="body">
+    <dialog ref="dialog" class="model-settings" aria-label="设置" @close="resetEditor" @cancel.prevent="close"
+      @keydown.esc.stop @click.self="close">
+      <div class="settings-frame">
+        <nav class="tabs" aria-label="设置分类">
+          <h2>设置</h2>
+          <button v-for="item in tabs" :key="item.id" :data-tab="item.id"
+            :aria-current="tab === item.id ? 'page' : undefined" @click="select(item.id)">
+            <component :is="item.icon" :size="16" />{{ item.title }}
+          </button>
+        </nav>
+        <section class="pane" aria-labelledby="model-title">
+          <header>
+            <h2 id="model-title">{{ tabs.find(item => item.id === tab)?.title }}</h2>
+            <IconButton label="关闭设置" :disabled="editor?.pending" @click="close"><X :size="18" /></IconButton>
+          </header>
+          <div class="contents" ref="body">
+            <ModelEditor ref="editor" v-show="tab === 'models'" :profiles="profiles"
+              @confirm="confirm" @changed="emit('changed', $event)" @diagnose="select('diagnostics')" />
+            <div v-show="tab === 'general'" class="tab-content">
+              <label class="row">文件工具审批
+                <select id="approval-mode" :value="mode" :disabled="updatingMode || !mode" @change="approvalMode">
+                  <option value="" disabled>未读取</option>
+                  <option value="ask">始终询问</option><option value="review">帮我审批</option>
+                </select>
+              </label>
+              <p v-if="modeError" role="alert">{{ modeError }} <button class="outline" @click="approvalMode()">重试</button></p>
+              <p>始终询问会逐次暂停。选择帮我审批后，AI 可放行普通笔记的新建，高风险或无法判断的操作仍由你决定。</p>
+              <p>读取 .env、删除生效系统都需要本人批准。</p>
+              <h3>输入快捷键</h3>
+              <div class="row">发送消息<kbd>Enter</kbd></div>
+              <div class="row">插入换行<kbd>Shift + Enter</kbd></div>
+              <div class="row">粘贴截图<kbd>Ctrl + V</kbd></div>
+            </div>
+            <div v-show="tab === 'appearance'" class="tab-content">
+              <div class="row">配色
+                <div class="options" role="group" aria-label="配色">
+                  <button v-for="item in palettes" :key="item.id" :aria-pressed="preferences.palette === item.id"
+                    @click="preferences.palette = item.id"><Check v-if="preferences.palette === item.id" :size="14" />{{ item.label }}</button>
+                </div>
+              </div>
+              <div class="row">对话字号
+                <div class="options" role="group" aria-label="对话字号">
+                  <button v-for="size in sizes" :key="size" :aria-pressed="preferences.size === size" @click="preferences.size = size">{{ size }} px</button>
+                </div>
+              </div>
+              <div class="preview">说说你的交易想法…</div>
+              <label class="row">减少动态效果<input class="toggle" type="checkbox" role="switch" v-model="preferences.reduced"></label>
+              <p>开启后关闭界面动画。关闭时遵循系统的动态效果偏好。</p>
+              <p v-if="volatile" role="alert">无法存储偏好，本次更改仅对当前窗口有效。</p>
+            </div>
+            <div v-show="tab === 'data'" class="tab-content">
+              <template v-if="storage">
+                <div class="row">本地会话<strong>{{ storage.sessions }}</strong></div>
+                <button class="row documents" @click="emit('documents')">已保存文档与版本<strong>{{ storage.versions }} ›</strong></button>
+              </template>
+              <p v-else-if="loading">正在读取本地数据…</p>
+              <p v-else role="alert">读取失败。 <button class="outline" @click="loadStorage">重试</button></p>
+              <h3>存储与保留</h3>
+              <p>会话、原件和交易规则保存在此设备。默认数据目录为 <code>%LOCALAPPDATA%\TradeMemory</code>。</p>
+              <p>可在侧栏会话菜单中删除对话。删除前会列出具体影响，文档引用的原始消息和附件会保留。</p>
+              <h3>发送给模型的数据</h3>
+              <p>每轮对话会将生效交易系统的完整正文发送到所选端点。提交前请检查消息及附件中的敏感信息。</p>
+            </div>
+            <BridgeProbe v-show="tab === 'diagnostics'" :profile="active" :editing="!!editor?.pending" @configure="select('models')" />
+          </div>
+        </section>
       </div>
-      <button class="outline" :disabled="pending">保存配置</button><span role="status">{{ notice }}</span>
-    </form>
-    <label>文件工具审批 <select id="approval-mode" :value="mode" @change="changeMode">
-      <option value="ask">始终询问</option><option value="review">帮我审批</option></select></label>
-    <p>始终询问会逐次暂停。帮我审批时，AI 可放行普通笔记的新建，高风险或无法判断时由你决定。读取 .env、删除生效系统都要本人批准。</p>
-    <p>每轮对话会将生效交易系统的完整正文发送到配置的模型端点。</p>
-    <div v-for="check in checks" :key="check.id" class="model-check">
-      <button class="outline" :data-probe="check.id" :disabled="pending || dirty || !saved?.has_key || form.id !== profiles.active" @click="probe(check.id)">测试{{ check.label }}</button>
-      <output :data-result="check.id">{{ results[check.id] }}</output>
-    </div>
-  </dialog>
+    </dialog>
+    <dialog class="confirm-settings" ref="confirmDialog" aria-labelledby="settings-confirm-title" @keydown.esc.stop @close="confirmation = undefined">
+      <template v-if="confirmation">
+        <h2 id="settings-confirm-title">{{ confirmation.title }}</h2>
+        <p>{{ confirmation.detail }}</p>
+        <div>
+          <button class="outline" autofocus @click="confirmDialog?.close()">取消</button>
+          <button class="primary" @click="confirmation.accept(); confirmDialog?.close()">{{ confirmation.action }}</button>
+        </div>
+      </template>
+    </dialog>
+  </Teleport>
 </template>
+
+<style>
+:root[data-palette=neutral] {
+  --canvas: #fafafa; --surface: #fff; --sidebar: #f0f1f3; --ink: #1d2027;
+  --muted: #585e69; --border: #dfe1e6;
+}
+:root[data-motion=reduce] *, :root[data-motion=reduce] *::before, :root[data-motion=reduce] *::after,
+:root[data-motion=reduce] dialog::backdrop {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+</style>
+
+<style scoped>
+.model-settings { width: min(810px, 94vw); height: min(618px, 90dvh); padding: 0; overflow: hidden }
+.settings-frame { height: 100%; display: grid; grid-template-columns: 196px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) }
+.settings-frame h2, .confirm-settings h2 { font-size: 19px; font-weight: 600; margin: 0; line-height: 1.4 }
+.tabs { padding: 26px 13px; overflow: auto; background: var(--sidebar); display: flex; flex-direction: column; gap: 5px }
+.tabs h2 { margin: 0 11px 18px }
+.tabs button { display: flex; align-items: center; gap: 11px; font-size: 14px; padding: 10px 12px; color: var(--muted); border-radius: 9px; white-space: nowrap }
+.tabs button:hover { color: var(--ink); background: var(--canvas) }
+.tabs button[aria-current] { color: var(--ink); background: var(--surface); box-shadow: 0 1px 3px #30240f0a }
+.tabs button[aria-current] svg { color: var(--accent) }
+.pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--surface); font-size: 14px }
+.pane header { display: flex; justify-content: space-between; align-items: center; margin: 0; padding: 22px 24px 20px 30px }
+.contents { padding: 4px 30px 26px; overflow: auto; overscroll-behavior: contain }
+.contents > div { animation: reveal 170ms ease-out }
+@keyframes reveal { from { opacity: 0; transform: translateY(3px) } }
+.pane h3 { margin: 26px 0 6px; font-size: 15px; font-weight: 600 }
+.pane p, .confirm-settings p { color: var(--muted); font-size: 13px; line-height: 1.75; margin: 9px 0; overflow-wrap: anywhere }
+.pane [role=alert] { color: var(--danger) }
+.row { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 13px 0; border-bottom: 1px solid var(--border) }
+kbd, .options { display: flex; padding: 3px; border-radius: 9px; background: var(--sidebar); font-size: 13px }
+kbd { border-radius: 5px; padding: 3px 6px; font-family: inherit }
+.options button { display: flex; align-items: center; gap: 4px; padding: 6px 10px; font-size: 13px; color: var(--muted); border-radius: 7px }
+.options button[aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px #30240f11 }
+.preview { margin: 20px 0; padding: 20px; font-size: var(--message-size,16px); border-radius: 12px; background: var(--canvas) }
+input.toggle { appearance: none; margin: 0; padding: 3px; cursor: pointer; border: 0; width: 38px; height: 22px; background: var(--muted); border-radius: 20px; transition: background 160ms }
+.toggle::before { content: ''; display: block; border-radius: 50%; width: 16px; height: 16px; transition: transform 160ms; background: white }
+input.toggle:checked { background: var(--accent) }
+.toggle:checked::before { transform: translateX(16px) }
+.confirm-settings { width: min(390px, 94vw); padding: 24px; overflow-wrap: anywhere }
+.confirm-settings > div { margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end }
+.confirm-settings .primary { background: var(--danger) }
+@media (max-width: 720px) {
+  .settings-frame { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) }
+  .tabs { flex-direction: row; padding: 10px }
+  .tabs h2, .tabs svg { display: none }
+  .tabs button { font-size: 13px; padding: 9px }
+  .pane header { padding: 14px 18px 10px }
+  .contents { padding: 4px 18px 18px }
+}
+</style>

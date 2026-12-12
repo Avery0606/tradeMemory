@@ -1,16 +1,47 @@
-# TradeMemory
+<div align="center">
+  <img src="docs/media/icon.png" width="72" alt="">
+  <h1>TradeMemory</h1>
+  <p><strong>给个人交易者的 Windows 桌面复盘工具</strong></p>
+  <p>从一张行情截图开始，把入场理由、当时的规则和最后的盈亏留在一起。</p>
+  <p>
+    <a href="https://github.com/Avery0606/tradeMemory/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/Avery0606/tradeMemory?style=flat-square&amp;color=bd501d&amp;label=Stars"></a>
+    <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-285778?style=flat-square">
+    <img alt="Python 3.11+" src="https://img.shields.io/badge/Python-3.11%2B-326782?style=flat-square">
+    <img alt="Vue 3" src="https://img.shields.io/badge/Vue-3-23745d?style=flat-square">
+  </p>
+  <p><a href="#操作演示">操作演示</a> · <a href="#快速开始">快速开始</a> · <a href="#第一笔复盘">第一笔复盘</a> · <a href="docs/guide.md">完整手册</a></p>
+</div>
 
-个人交易复盘桌面工作区。Windows 桌面版支持真实模型多轮对话、行情截图与文本附件、流式回复、停止和重试。原件和会话保存在本地，发起请求时由 Python 将当前会话所需的内容提交给配置的端点。开发进度见 [任务清单](tasks.md)。
+[![交易收藏，按品种查看行情截图、入场价、出场价和净盈亏](docs/media/journal.png)](docs/media/journal.png)
 
-## 使用 Windows 首版
+**这笔交易赚了钱，当时真的按计划执行了吗？** 在 TradeMemory 里，你可以用自己的交易规则逐条核对截图，收盘后补上执行结果。过一段时间再看，仍能找到当时的规则版本、原图和对话。
 
-需要 Windows x64 和 Microsoft Edge WebView2 Runtime。双击 `dist/TradeMemory-0.1.3-x64.msi` 安装到当前用户，从开始菜单打开 TradeMemory；也可以直接运行同目录中的便携版 `TradeMemory.exe`。首次启动在侧栏“模型设置”填写端点、模型名和 API Key。会话、截图和文档默认保存在 `%LOCALAPPDATA%\TradeMemory`，安装和卸载仅管理程序文件与快捷方式。
+| 想弄清楚的问题 | 在哪里看 |
+| --- | --- |
+| 入场时有哪些条件还没确认？ | 在对话中上传截图，请模型逐条列出依据和缺失信息，补图后继续核对。 |
+| 以前遇到过类似情况吗？ | 在同一段对话里追问，让模型检索已发布的历史复盘，比较相似点和差异。 |
+| 上周的亏损集中在哪几笔？ | 在盈亏日历点选日期，打开交易卡片查看原图、笔记和原对话。 |
+| 哪个品种对结果影响最大？ | 在数据分析中查看累计净盈亏曲线，点击品种回到对应交易。 |
 
-## 从源码运行
+## 操作演示
 
-需要 Python 3.11 或更高版本、Node.js 22.12 或更高的受支持版本，以及 Microsoft Edge WebView2 Runtime。在项目根目录执行以下 PowerShell 命令。
+[![从对话打开复盘库，点选日历日期，查看交易详情，再按品种筛选](docs/media/demo.gif)](https://raw.githubusercontent.com/Avery0606/tradeMemory/main/docs/media/walkthrough.mp4)
+
+**[观看高清 MP4 · 约 23 秒](https://raw.githubusercontent.com/Avery0606/tradeMemory/main/docs/media/walkthrough.mp4)**　·　[仓库内查看视频文件](docs/media/walkthrough.mp4)
+
+演示使用实际前端界面和模拟数据。行情、盈亏与模型回复均为示例。点击下方图片可查看原图。
+
+| [对话复盘](docs/media/chat.png) | [盈亏日历](docs/media/calendar.png) | [数据分析](docs/media/analysis.png) |
+| --- | --- | --- |
+| [![逐项核对入场依据](docs/media/chat.png)](docs/media/chat.png) | [![按日查看交易笔数和净盈亏](docs/media/calendar.png)](docs/media/calendar.png) | [![查看累计净盈亏与品种分布](docs/media/analysis.png)](docs/media/analysis.png) |
+
+## 快速开始
+
+在 Windows x64 上准备 Git、Python 3.11、Node.js 22.12+ 和 Microsoft Edge WebView2 Runtime。打开 PowerShell 运行以下命令。
 
 ```powershell
+git clone https://github.com/Avery0606/tradeMemory.git
+cd tradeMemory
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e .
 npm --prefix web ci
@@ -18,58 +49,37 @@ npm --prefix web run build
 .\.venv\Scripts\python.exe -m tradememory
 ```
 
-日常启动只需最后一行。桌面窗口加载 `web/dist` 的生产构建，修改前端后重新构建即可。单独开发界面时运行 `npm --prefix web run dev`，打开终端显示的本地地址。
+再次启动只需在项目根目录执行最后一行。修改前端后重新构建。需要 MSI 或便携版时，请按[本地打包说明](docs/guide.md#构建和验收-windows-安装包)构建。
 
-在侧栏“模型设置”填写 OpenAI 兼容的 Base URL、模型名和 API Key，可分别测试文本、图片和工具调用。可以为不同配置分别填写显示名、上下文上限和支持的思考参数。Key 按工作区、配置和端点存入 Windows 凭据管理器。旧配置首次修改时自动迁移。
+打开 **设置 → 模型与服务商**，填写兼容 Chat Completions 的 Base URL、模型名和 API Key，点击 **保存并启用**。用 **测试连接** 检查能力。读图需要视觉支持，对话记单需要工具调用支持。
 
-在输入框下方选择模型。选择会保存在当前工作区，影响后续发送和重试，正在进行的请求继续使用原配置。只有在设置中选择思考参数并勾选支持的档位后，输入区才显示档位选择器。请按服务商实际能力配置，旧版 DeepSeek 官方端点沿用默认关闭思考的行为。
+## 第一笔复盘
 
-输入框显示当前会话所选模型上次请求的实际输入 token 和配置上限，草稿、附件和工具结果单独估算。未配置上限时不做本地压缩。配置上限后，发送前按文本 UTF-8 字节数约除以 3、每张图约 1024 token 估算，预留 15% 的回复空间，最多预留 4096 token。具体用量以端点返回值为准。
+1. **记一笔交易。** 打开 **复盘库 → 对话记单**，粘贴一张已脱敏的截图。可以先用下面的虚构记录练习，发送前将输入框里的内容替换为整段示例。
 
-空间不足时，应用在本地摘录较早的完整轮次，优先保留最近对话。摘录可能省略细节，可在运行记录中查看实际发送的内容和原始消息 ID。生效规则、本轮输入和本轮工具配对保留完整。上限仍不足或账户额度不足时，原轮保留，空白输入框会恢复原草稿和附件。修改后发送会新开一轮，点击“重试本轮”沿用原消息和当前选择的模型。
+   > 帮我在复盘库记一单。2026-11-24，BTC/USDT，做多，入场价 68000，出场价 68840，净盈亏 +84 USDT。标签为「回踩确认」。笔记写「回踩后入场，成交量待核对」。把这张截图设为封面。
 
-将鼠标移到侧栏会话上，点击删除图标可预览受影响的文档。确认会终止当前生成和待审操作，删除会话与运行记录。已发布文档及其历史版本引用的原始消息保存在 `.trade-state/evidence`，可从版本历史查看。工作区附件原件独立保存，删除对话不会清理这些文件。
+2. **核对写入内容。** 出现审批卡时，确认日期、品种、盈亏正负号和单位。回到 **复盘库 → 交易收藏**，搜索「回踩确认」。如需修改，打开详情并点击 **让 AI 编辑**。
+3. **从统计回到原图。** 在 **盈亏日历** 切换到记录所在月份，点击有交易的日期。打开卡片检查截图和原对话。不同盈亏单位分开统计，未知盈亏不计入收益和胜率。
 
-点击回复右上角或模型设置里的“运行记录”，按会话、轮次和尝试查看消息、请求用时、审批等待及 token。生成耗时为各次模型请求用时之和，含网络等待。未返回的用量显示未知。聊天中的处理摘要只展示实际阶段和端点公开的摘要。运行记录保存在工作区 `.trade-state/runs`，包含交易规则、消息和工具结果等本地明文。图片使用资料引用，凭据和敏感读取正文做脱敏处理。复制 JSON 分享前请复查内容。
+### 用自己的规则复盘
 
-## 在对话里建立交易系统
+| 时机 | 可以直接发给助手的话 |
+| --- | --- |
+| 整理交易系统 | 帮我把下面的笔记整理成入场、退出和例外条件。列出含糊的地方，等我确认后再建档。 |
+| 核对截图 | 这笔符合入场规则吗？按规则逐项引用图上证据，看不清的地方请标为无法确认。 |
+| 收盘后 | 收盘复盘。下面是收盘图和实际执行结果，请分开记录当时已知的信息和收盘后才知道的结果。 |
 
-新会话中可以说“帮我整理现有交易方法”，再提供截图、笔记和明确的交易条件。确认建档后，助手会提出创建 `rules/系统名/交易系统.md` 的文件操作。每轮模型请求自动带上当前生效的规则全文，截图核对自动固定本轮规则版本。
+同一会话中先完成截图判断，再发起收盘复盘。规则变更可以在审批时查看，发布后可在版本历史中追溯证据。复盘库中的交易卡片和已发布的复盘文档分别管理。
 
-在“模型设置”选择“始终询问”或“帮我审批”。默认逐次询问，切换为 AI 审批后，低风险操作可直接执行。读取工作区 `.env`、清空或删除生效主文档、恢复历史内容都需要本人批准。审批卡显示本次目标和预览，“工具与来源”保留决定和结果。“版本历史”可打开历史正文、定位原始证据，或将恢复请求放入对话草稿。
+## 数据与隐私
 
-## 用截图核对交易规则
+- **本机保存**　默认工作区为 `%LOCALAPPDATA%\TradeMemory`。API Key 存在 Windows 凭据管理器中。删除对话后，附件原件及已发布文档引用的证据仍可能保留。
+- **模型请求**　每轮请求都会把生效交易系统的完整正文发送到所选端点，还可能包含对话、图片和工具结果。使用前请核对服务商，遮挡账号等敏感信息。
+- **运行记录**　可观测平台可查看请求、耗时和用量。本地运行记录包含明文内容，分享截图或 JSON 前请脱敏。
 
-发送行情截图并问“这笔符合入场规则吗？”。每项结果都能打开当时的规则版本和原图。关键数据缺失时，在原会话补图即可继续核对。追问“以前有过类似的吗？”可按本次判断的关键词检索 `reviews/` 下已发布的复盘，按工作区审批设置读取候选版本并对照相似点和差异。
+## 开发与反馈
 
-## 收盘后维护交易系统
+桌面端使用 Python 和 pywebview，界面使用 Vue 3、TypeScript 和 Vite。可从 [桌面桥接](tradememory/desktop.py)、[复盘库存储](tradememory/journal.py) 和 [复盘库界面](web/src/journal/Journal.vue) 开始阅读代码。
 
-在已有截图判断的同一会话发送“收盘复盘”，附上收盘图、执行结果和需要变更的条件。复盘会关联最近一次判断和本次证据。只有有依据的规则变更才进入发布提案，同一批变更共用一次版本提交，按工作区设置审批。若规则已被另一轮更新，复盘笔记仍可打开，可按最新版重新发起复盘。
-
-## 验证桌面功能
-
-- **存储**　运行 `.\.venv\Scripts\python.exe -m tradememory --check`，查看就绪信息及数据位置。默认目录为 `%LOCALAPPDATA%\TradeMemory`，可用 `--data-dir 路径` 指定其他位置。其中 `materials`、`sessions`、`rules` 分别存放原始资料、会话和规则。
-- **通信**　在桌面窗口的会话栏展开“连接诊断”，输入任意文本并点击“测试连接”，查看 Python 的原样回传。
-- **联调验收**　构建前端后运行 `.\.venv\Scripts\python.exe scripts/check_desktop.py`。脚本打开实际桌面窗口，验证两次通信、长内容滚动和侧栏收折，然后关闭窗口。
-- **会话验收**　运行 `.\.venv\Scripts\python.exe scripts/check_conversations.py`，脚本用同一个临时工作区启动三次桌面应用，按编号输出第二章的验证结果。手动体验重试时，在侧栏“连接诊断”中勾选“模拟下一次请求失败”，再发送文本。
-- **附件验收**　运行 `.\.venv\Scripts\python.exe scripts/check_materials.py`，检查选择文件、拖入、粘贴、附件草稿和原件回读。打开回复的“工具与来源”，可定位原始消息；文本附件的示例引用指向最后一个非空行，也可在查看器输入其他行号。
-- **会话和上下文验收**　运行 `scripts/check_remaining.py` 验证删除预览、引用保留、撤销审批、用量指示、压缩、失败与重试。
-
-- **运行记录与多模型验收**　运行 `scripts/check_observability.py` 检查旧配置迁移、同一端点的凭据隔离、发送中切换、档位请求、计时及用量统计。
-
-- **模型验收**　运行 `.\.venv\Scripts\python.exe scripts/check_model_protocol.py` 在本机验证协议、异常和取消。运行 `.\.venv\Scripts\python.exe scripts/check_live_model.py` 会向默认工作区模型设置中的真实端点发送合成消息和测试图，使用临时工作区验证重启续聊、工具调用及失败重试。
-
-- **交易系统验收**　运行 `scripts/check_rules.py` 验证权限、冲突和中断恢复。运行 `scripts/check_live_rules.py` 用已保存的模型配置，在临时工作区通过真实桌面窗口读图建档、审批并重启问答。运行 `scripts/check_approval_desktop.py` 在桌面上对照两种模式的审批卡、纠错、拒绝及重新提交。三个脚本均使用项目虚拟环境的 Python。
-- **截图判断验收**　运行 `scripts/check_judgments.py` 验证并发切版、补图、历史匹配及桌面重启后的引用。加 `--live` 使用桌面已配置的端点识别合成图。
-
-## 构建和验收 Windows 安装包
-
-在 Windows x64 上使用 Python 3.11 的项目虚拟环境和已安装的前端依赖构建。构建脚本使用该版本标准库的 Windows Installer 接口生成 MSI。
-
-```powershell
-.\.venv\Scripts\python.exe -m pip install -e ".[release]"
-.\.venv\Scripts\python.exe packaging/build_windows.py
-.\.venv\Scripts\python.exe scripts/check_release.py dist/TradeMemory-0.1.3-x64.msi
-```
-
-验收脚本从 MSI 提取程序，在临时工作区通过真实窗口验证首次和再次使用。加 `--install` 会在本机尚未安装同一产品时，临时执行当前用户安装，验证开始菜单入口并卸载。桌面进程仅保留 Windows 系统目录的 PATH。模型协议由本机受控端点提供。真实模型的收盘复盘可单独用 `scripts/check_close_reviews.py --live` 验证。
+[开发、测试与打包手册](docs/guide.md) · [界面设计规范](DESIGN.md) · [提交问题或建议](https://github.com/Avery0606/tradeMemory/issues)

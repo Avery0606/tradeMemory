@@ -1,0 +1,128 @@
+<script setup lang="ts">
+import {computed,ref} from 'vue'
+import {Activity,ArrowUpRight,BookOpen,Check,Clipboard,Image,LocateFixed,RefreshCcw,ShieldCheck} from 'lucide-vue-next'
+import type {Material,Turn} from '../conversations'
+import IconButton from '../ui/IconButton.vue'
+import MaterialCard from '../MaterialCard.vue'
+import AgentActivity from './AgentActivity.vue'
+import TradeLinks from './TradeLinks.vue'
+const props=defineProps<{turn:Turn;latest:boolean;busy:boolean;logs:boolean}>()
+defineEmits<{trade:[id:string];open:[file:Material,event:MouseEvent,group:Material[]];source:[ref:string,event:MouseEvent,line?:number];version:[id:string,rule?:string];review:[];decide:[approved:boolean];retry:[];trace:[];locate:[id:string]}>()
+const user=computed(()=>props.turn.user)
+const r=computed(()=>props.turn.reply)
+const assessment=computed(()=>r.value.assessment)
+const review=computed(()=>r.value.close_review)
+const approval=computed(()=>r.value.approval)
+const risks:Record<string,string>={low:'低风险',high:'高风险',unknown:'风险待判断',ask:'逐次询问'}
+const verbs:Record<string,string>={trade_journal:'复盘库操作',read:'读取',write:'写入',edit:'编辑',delete:'删除'}
+const copied=ref('')
+async function copy(){
+  const text=assessment.value?[assessment.value.outcome,...assessment.value.checks.map(c=>[c.rule,c.status,c.evidence].join(' ')),assessment.value.question].join('\n'):r.value.text
+  try{await navigator.clipboard.writeText(text); copied.value='已复制'}
+  catch{copied.value='复制失败，请手动选择文字'}
+  setTimeout(()=>copied.value='',1800)
+}
+</script>
+<template>
+  <article :data-turn="user.turn">
+    <div class="message-source" :id="'message-'+(user.id??user.turn)" tabindex="-1">
+      <div v-if="user.attachments?.length" class="message-files">
+        <MaterialCard v-for="file in user.attachments" :key="file.id" :file="file" @open="$emit('open',file,$event,user.attachments!)"/>
+      </div>
+      <button v-if="user.trade" class="trade-ref" @click="$emit('trade',user.trade.id)">复盘库 · {{user.trade.label}} <ArrowUpRight/></button>
+      <p v-if="user.text" class="user-message">{{user.text}}</p>
+    </div>
+    <div class="reply" :data-status="r.status">
+      <AgentActivity :key="r.attempt" :reply="r" @version="$emit('version',$event)" @source="(...args)=>$emit('source',...args)"/>
+      <section v-if="assessment" class="assessment" aria-label="截图规则核对">
+        <h2>{{assessment.outcome}}</h2>
+        <div v-for="check in assessment.checks" :key="check.rule" class="rule">
+          <button class="rule-ref" @click="$emit('version',assessment.version_id,check.rule)">{{check.rule}} · {{r.rules_version}}</button>
+          <strong :class="{good:check.status==='命中',bad:check.status==='违反'}">{{check.status}}</strong>
+          <span>{{check.evidence}}</span>
+          <IconButton class="evidence-ref" label="查看截图" @click="$emit('source',check.image,$event)"><Image/></IconButton>
+        </div>
+        <p v-if="assessment.question">{{assessment.question}}</p>
+        <button v-if="latest" class="outline" :disabled="busy" @click="$emit('review')">收盘复盘<ArrowUpRight/></button>
+      </section>
+      <div v-if="r.source_images?.length" class="reply-images">
+        <MaterialCard v-for="file in r.source_images" :key="file.id" :file="file" @open="$emit('open',file,$event,r.source_images!)"/>
+      </div>
+      <section v-if="review" class="review" aria-label="收盘复盘记录">
+        <h3>收盘复盘</h3>
+        <div v-for="change in review.changes" :key="change.rule">
+          <strong>{{change.rule}} · {{change.kind}}</strong>
+          <p class="before">{{change.before||'（新增）'}}</p>
+          <p class="after">{{change.after||'（停用）'}}</p>
+          <p>{{change.reason}}</p><q v-if="change.quote">{{change.quote}}</q>
+        </div>
+        <div class="links">
+          <button v-if="review.note_id" @click="$emit('version',review.note_id)">查看复盘</button>
+          <button @click="$emit('version',review.judgment_version)">判断时规则</button>
+          <button @click="$emit('version',review.base)">变更前版本</button>
+          <button v-if="review.published" @click="$emit('version',review.published)">已发布版本</button>
+          <button v-for="(ref,i) in review.refs" :key="ref" @click="$emit('source',ref,$event)">{{i===0?'原判断':i===1?'收盘说明':'证据 '+(i-1)}}</button>
+        </div>
+      </section>
+      <button v-for="item in r.cases" :key="item.id" class="outline case-ref" @click="$emit('version',item.id)">{{item.path}} · {{item.version}}<ArrowUpRight/></button>
+      <TradeLinks :key="r.attempt" :actions="r.actions" @open="$emit('trade',$event)"/>
+      <template v-for="a in r.actions" :key="a.id">
+        <button v-if="a.trade_id && a.status==='complete'" class="outline" @click="$emit('trade',a.trade_id)">{{a.path}} · 查看交易 <ArrowUpRight/></button>
+      </template>
+      <section v-if="approval" class="approval">
+        <strong><ShieldCheck/> 确认{{verbs[approval.tool]??approval.tool}} · {{risks[approval.risk]}}</strong>
+        <p>{{approval.path}} {{approval.base}} {{approval.line?'第 '+approval.line+' 行':''}}</p>
+        <p>{{approval.reason}}</p>
+        <p v-if="approval.tool==='read'">读取结果将发送至 {{approval.endpoint}}</p>
+        <details><summary>查看完整提案</summary><pre>{{approval.preview}}</pre></details>
+        <footer><button class="primary" :disabled="busy" @click="$emit('decide',true)">仅批准这次</button>
+          <button class="outline" :disabled="busy" @click="$emit('decide',false)">拒绝</button></footer>
+      </section>
+      <div v-if="r.status==='failed'||r.status==='stopped'" class="notice" role="status">
+        <span>{{r.error||(r.status==='stopped'?'已停止生成':'本轮生成失败')}}</span>
+        <button v-if="r.status==='failed'" class="outline retry" :disabled="busy" @click="$emit('retry')"><RefreshCcw/>重试本轮</button>
+      </div>
+      <footer v-if="r.status!=='running'" class="message-actions">
+        <IconButton v-if="r.text||assessment" label="复制回答" @click="copy"><Check v-if="copied==='已复制'"/><Clipboard v-else/></IconButton>
+        <IconButton class="message-link" label="定位原始消息" @click="$emit('locate',user.id??user.turn)"><LocateFixed/></IconButton>
+        <IconButton v-if="logs" class="log-link" label="查看调用链" @click="$emit('trace')"><Activity/></IconButton>
+        <IconButton v-if="r.rules_id&&!assessment&&!review" class="rules-link" :label="'查看本轮交易系统 ' + (r.rules_version || '')" @click="$emit('version',r.rules_id)"><BookOpen/></IconButton>
+        <small v-if="r.record_error">记录保存异常</small><small role="status">{{copied}}</small>
+      </footer>
+    </div>
+  </article>
+</template>
+<style scoped>
+article{overflow-wrap:anywhere;padding-block:12px 20px;animation:appear .2s var(--ease)}
+.message-source{display:grid;justify-items:end;gap:8px;outline:none}
+.user-message{background:var(--hover);border-radius:18px 18px 4px 18px;padding:10px 16px;max-width:85%;font-size:var(--message-size,16px);line-height:1.65;white-space:pre-wrap}
+.message-source:focus .user-message{box-shadow:0 0 0 2px var(--accent)}
+.message-files,.reply-images,.links,footer,.notice{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.message-files{justify-content:end}
+.reply{margin-top:22px}
+.reply>*+*{margin-top:12px}
+.reply :deep(.stages + .actions){margin-top:0}
+.message-actions{gap:2px;opacity:0;transition:opacity .15s}
+.message-actions .icon{width:30px;height:30px;min-height:30px}
+.message-actions svg.lucide{width:16px;height:16px}
+.reply:hover .message-actions,.reply:focus-within .message-actions,.message-actions:has([role=status]:not(:empty)){opacity:1}
+@media (hover:none){.message-actions{opacity:1}}
+.notice,.links{font-size:13px;color:var(--muted)}
+.notice{justify-content:space-between}
+[data-status=failed] .notice,.bad{color:var(--danger)}
+.good{color:var(--success)}
+.rule{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border);padding:10px 0;flex-wrap:wrap}
+.rule span{flex:1;min-width:100px}
+.rule-ref,.links button{font-size:13px;padding:4px 7px;background:var(--hover)}
+.rule-ref:hover,.links button:hover{color:var(--accent)}
+.case-ref{margin-right:6px;max-width:100%}
+.approval,.review{padding:18px;background:var(--surface);border:1px solid var(--border);border-radius:14px}
+.approval{border-color:color-mix(in srgb,var(--accent) 38%,var(--surface))}
+.approval strong{color:var(--accent)}
+.approval pre{white-space:pre-wrap;max-height:36vh;overflow:auto}
+.approval>*+*,.review>*+*,.assessment>*+*{margin-top:10px}
+.review q{color:var(--muted)}
+.before,.after{padding:5px 8px;margin:6px 0;border-radius:6px}
+.before{background:#ac423610;text-decoration:line-through}
+.after{background:#24724c12}
+</style>

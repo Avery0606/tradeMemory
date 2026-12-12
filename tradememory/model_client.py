@@ -68,22 +68,25 @@ def history(turns, target, materials):
     messages = []
     for turn in turns:
         user, reply = turn["user"], turn["reply"]
+        prompt = user["text"]
+        if ref := user.get("trade"):
+            prompt = f"复盘库引用 trade_id={ref['id']}\n{prompt}"
         if user["turn"] == target:
             parts = []
-            if user["text"]:
-                parts.append({"type": "text", "text": user["text"]})
+            if prompt:
+                parts.append({"type": "text", "text": prompt})
             for file in user.get("attachments", []):
                 data = materials.read(file["id"], False)
                 if file["kind"] == "image":
                     parts.append({"type": "image_url", "image_url": {"url": data}})
                 else:
                     parts.append({"type": "text", "text": f"{file['name']}\n{data}"})
-            messages.append({"role": "user", "content": parts if user.get("attachments") else user["text"]})
+            messages.append({"role": "user", "content": parts if user.get("attachments") else prompt})
             if run := current_run.get():
                 run.mark(messages[-1], user)
             return messages
         if reply["status"] == "complete":
-            text = user["text"] or "、".join(f["name"] for f in user.get("attachments", []))
+            text = prompt or "、".join(f["name"] for f in user.get("attachments", []))
             messages.extend([{"role": "user", "content": text}, {"role": "assistant", "content": reply["text"]}])
             if run := current_run.get():
                 run.history_ids.append(dict(message=user.get("id", user["turn"]), attempt=reply.get("attempt")))
@@ -99,14 +102,18 @@ async def generate(config, messages, emit, *, streaming=True, tools=True, max_ro
     run = current_run.get()
     if streaming:
         options["stream_options"] = {"include_usage": True}
-    if config.protocol == "effort" and config.effort != "default":
+    deepseek = config.protocol == "deepseek" or urlsplit(config.base_url).hostname == "api.deepseek.com"
+    show_reasoning = (deepseek or config.protocol == "thinking") and config.effort != "off" and purpose != "风险审核"
+    if deepseek and purpose == "风险审核":
+        options["extra_body"] = {"thinking": {"type": "disabled"}}
+    elif config.protocol == "effort" and config.effort != "default":
         options["reasoning_effort"] = "none" if config.effort == "off" else config.effort
     elif config.protocol in ("thinking", "deepseek") and config.effort != "default":
         options["extra_body"] = {"thinking": {"type": "disabled" if config.effort == "off" else "enabled"}}
         if config.effort in ("high", "max"):
             options["extra_body"]["reasoning_effort"] = config.effort
-    elif urlsplit(config.base_url).hostname == "api.deepseek.com":
-        options["extra_body"] = {"thinking": {"type": "disabled"}}
+    elif deepseek:
+        options["extra_body"] = {"thinking": {"type": "disabled" if config.effort == "off" else "enabled"}}
     if tools:
         options["tools"] = [{"type": "function", "function": {
             "name": name, "description": desc, "parameters": args.model_json_schema()
@@ -138,6 +145,7 @@ async def generate(config, messages, emit, *, streaming=True, tools=True, max_ro
                     run.begin(purpose, request, budget)
                 response = await client.chat.completions.create(model=config.model, messages=request,
                                                                stream=streaming, **options)
+            thinking = ""
             summary = ""
             rationale = ""
             calls = {}
@@ -153,10 +161,18 @@ async def generate(config, messages, emit, *, streaming=True, tools=True, max_ro
                         choice = chunk.choices[0]
                         finish = choice.finish_reason or finish
                         delta = choice.delta
+                        extra = getattr(delta, "model_extra", None) or {}
+                        thought = extra.get("thinking_content") or getattr(delta, "thinking_content", None)
+                        reason = getattr(delta, "reasoning_content", None)
+                        if isinstance(reason, str):
+                            rationale += reason
+                        if isinstance(thought, str) and thought:
+                            thinking += thought
+                        if run and (thought or (show_reasoning and reason)):
+                            run.thinking(thinking or rationale)
                         fragment = getattr(delta, "reasoning_summary", None)
                         if isinstance(fragment, str):
                             summary += fragment
-                        rationale += getattr(delta, "reasoning_content", None) or ""
                         if delta.content:
                             if run:
                                 run.fragment(delta.content)
@@ -177,6 +193,10 @@ async def generate(config, messages, emit, *, streaming=True, tools=True, max_ro
                 finish = choice.finish_reason
                 text = choice.message.content or ""
                 summary = getattr(choice.message, "reasoning_summary", "")
+                thinking = getattr(choice.message, "thinking_content", "")
+                rationale = getattr(choice.message, "reasoning_content", None) or ""
+                if run:
+                    run.thinking(thinking or (rationale if show_reasoning else ""))
                 if text:
                     if run:
                         run.fragment(text)
@@ -185,6 +205,8 @@ async def generate(config, messages, emit, *, streaming=True, tools=True, max_ro
             if run:
                 if isinstance(summary, str) and summary and not run.sensitive:
                     run.stage("模型摘要 · " + summary)
+                    if not thinking and not (show_reasoning and rationale):
+                        run.thinking(summary, summary=True)
                 valid = (finish == "stop" and not calls and text.strip()) or (finish == "tool_calls" and calls)
                 run.end("complete" if valid else "failed", text, list(calls.values()))
             if streaming and file_agent and file_agent.secret_values and text:
