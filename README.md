@@ -10,7 +10,7 @@
     <img alt="Python 3.11+" src="https://img.shields.io/badge/Python-3.11%2B-326782?style=flat-square">
     <img alt="Vue 3" src="https://img.shields.io/badge/Vue-3-23745d?style=flat-square">
   </p>
-  <p><a href="#操作演示">操作演示</a> · <a href="#快速开始">快速开始</a> · <a href="#第一笔复盘">第一笔复盘</a> · <a href="docs/guide.md">完整手册</a></p>
+  <p><a href="#产品短片">产品短片</a> · <a href="#快速开始">快速开始</a> · <a href="#第一笔复盘">第一笔复盘</a> · <a href="docs/guide.md">完整手册</a></p>
 </div>
 
 [![交易收藏，按品种查看行情截图、入场价、出场价和净盈亏](docs/media/journal.png)](docs/media/journal.png)
@@ -33,13 +33,15 @@
 
 归档和跨会话分析会把相关资料发送给当前模型，可能产生费用。相关案例只用于复盘，无法保证提高胜率。参见[记忆与策略使用说明](docs/guide.md#记忆与策略)。
 
-## 操作演示
+## 产品短片
 
-[![从对话打开复盘库，点选日历日期，查看交易详情，再按品种筛选](docs/media/demo.gif)](https://raw.githubusercontent.com/Avery0606/tradeMemory/main/docs/media/walkthrough.mp4)
+[![BTC 刚突破，现在追进去？点击发送，Agent 查阅记忆和复盘，逐字说明为什么先别下单，再点开原始记录核对入场条件。](docs/media/demo.gif)](https://raw.githubusercontent.com/Avery0606/tradeMemory/main/docs/media/walkthrough.mp4)
 
-**[观看高清 MP4 · 约 23 秒](https://raw.githubusercontent.com/Avery0606/tradeMemory/main/docs/media/walkthrough.mp4)**　·　[仓库内查看视频文件](docs/media/walkthrough.mp4)
+**[观看完整短片 · 36 秒 · 1080p 有声版](https://raw.githubusercontent.com/Avery0606/tradeMemory/main/docs/media/walkthrough.mp4)**　·　[仓库内查看 MP4](docs/media/walkthrough.mp4)
 
-演示使用实际前端界面和模拟数据。行情、盈亏与模型回复均为示例。点击下方图片可查看原图。
+片中使用示例交易和模拟模型回复，发送、记忆检索和打开复盘均在本地应用中实际执行。
+
+短片取材于 TradeMemory 实际界面，行情、盈亏与模型回复均为模拟数据。点击下方图片可查看原图。
 
 | [对话复盘](docs/media/chat.png) | [盈亏日历](docs/media/calendar.png) | [数据分析](docs/media/analysis.png) |
 | --- | --- | --- |
