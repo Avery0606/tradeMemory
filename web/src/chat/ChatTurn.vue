@@ -5,6 +5,7 @@ import type {Material,Turn} from '../bridge'
 import IconButton from '../ui/IconButton.vue'
 import MaterialCard from '../materials/MaterialCard.vue'
 import AgentActivity from './AgentActivity.vue'
+import Presentation from './Presentation.vue'
 import TradeLinks from './TradeLinks.vue'
 const props=defineProps<{turn:Turn;latest:boolean;busy:boolean;logs:boolean}>()
 defineEmits<{trade:[id:string];open:[file:Material,event:MouseEvent,group:Material[]];source:[ref:string,event:MouseEvent,line?:number];version:[id:string,rule?:string];review:[];decide:[approved:boolean];retry:[];trace:[];locate:[id:string]}>()
@@ -14,7 +15,7 @@ const assessment=computed(()=>r.value.assessment)
 const review=computed(()=>r.value.close_review)
 const approval=computed(()=>r.value.approval)
 const risks:Record<string,string>={low:'低风险',high:'高风险',unknown:'风险待判断',ask:'逐次询问'}
-const verbs:Record<string,string>={trade_journal:'复盘库操作',read:'读取',write:'写入',edit:'编辑',delete:'删除'}
+const verbs:Record<string,string>={memory:'访问记忆',show:'展示资料',restore_strategy:'恢复策略',trade_journal:'复盘库操作',read:'读取',write:'写入',edit:'编辑',delete:'删除'}
 const copied=ref('')
 async function copy(){
   const text=assessment.value?[assessment.value.outcome,...assessment.value.checks.map(c=>[c.rule,c.status,c.evidence].join(' ')),assessment.value.question].join('\n'):r.value.text
@@ -65,7 +66,11 @@ async function copy(){
         </div>
       </section>
       <button v-for="item in r.cases" :key="item.id" class="outline case-ref" @click="$emit('version',item.id)">{{item.path}} · {{item.version}}<ArrowUpRight/></button>
-      <TradeLinks :key="r.attempt" :actions="r.actions" @open="$emit('trade',$event)"/>
+      <template v-for="(action,i) in r.actions" :key="i">
+        <Presentation v-if="action.status==='complete'&&action.display" :data="action.display"
+          @trade="$emit('trade',$event)" @open="(...args)=>$emit('open',...args)"/>
+      </template>
+      <TradeLinks v-if="!r.actions.some(a=>a.display?.view==='trades')" :key="r.attempt" :actions="r.actions" @open="$emit('trade',$event)"/>
       <template v-for="a in r.actions" :key="a.id">
         <button v-if="a.trade_id && a.status==='complete'" class="outline" @click="$emit('trade',a.trade_id)">{{a.path}} · 查看交易 <ArrowUpRight/></button>
       </template>
@@ -82,6 +87,17 @@ async function copy(){
         <span>{{r.error||(r.status==='stopped'?'已停止生成':'本轮生成失败')}}</span>
         <button v-if="r.status==='failed'" class="outline retry" :disabled="busy" @click="$emit('retry')"><RefreshCcw/>重试本轮</button>
       </div>
+      <details v-if="r.memory_refs?.length" class="references">
+        <summary>相关资料 · {{r.memory_refs.length}}</summary>
+        <div class="links">
+          <template v-for="(key,i) in r.memory_refs" :key="key">
+            <button v-if="key.startsWith('trade:')" @click="$emit('trade',key.slice(6))">交易 {{i+1}}</button>
+            <button v-else-if="key.startsWith('version:')||key.startsWith('reviews/')" @click="$emit('version',key.replace(/^version:/,''))">复盘 {{i+1}}</button>
+            <button v-else-if="key.startsWith('material:')" @click="$emit('source',key,$event)">原图 {{i+1}}</button>
+            <button v-else @click="$emit('source','message:'+key,$event)">对话 {{i+1}}</button>
+          </template>
+        </div>
+      </details>
       <footer v-if="r.status!=='running'" class="message-actions">
         <IconButton v-if="r.text||assessment" label="复制回答" @click="copy"><Check v-if="copied==='已复制'"/><Clipboard v-else/></IconButton>
         <IconButton class="message-link" label="定位原始消息" @click="$emit('locate',user.id??user.turn)"><LocateFixed/></IconButton>
@@ -93,6 +109,8 @@ async function copy(){
   </article>
 </template>
 <style scoped>
+.references{font-size:13px;color:var(--muted)}
+.references summary{cursor:pointer}
 article{overflow-wrap:anywhere;padding-block:12px 20px;animation:appear .2s var(--ease)}
 .message-source{display:grid;justify-items:end;gap:8px;outline:none}
 .user-message{background:var(--hover);border-radius:18px 18px 4px 18px;padding:10px 16px;max-width:85%;font-size:var(--message-size,16px);line-height:1.65;white-space:pre-wrap}

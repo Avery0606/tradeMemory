@@ -34,7 +34,7 @@ class SessionStore:
                 msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
 
     def create(self) -> dict:
-        summary = {"id": str(uuid4()), "title": "新对话", "updated": timestamp()}
+        summary = {"id": str(uuid4()), "title": "新对话", "updated": timestamp(), "memory_revision": ""}
         self.write([summary])
         return summary
 

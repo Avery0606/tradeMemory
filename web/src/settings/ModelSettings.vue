@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { api, type Profiles } from '../bridge'
 import { computed, nextTick, ref } from 'vue'
-import { Activity, Check, HardDrive, Palette, Server, Settings, SlidersHorizontal, X } from 'lucide-vue-next'
+import { Brain, Activity, Check, HardDrive, Palette, Server, Settings, SlidersHorizontal, X } from 'lucide-vue-next'
 import IconButton from '../ui/IconButton.vue'
+import MemorySettings from './MemorySettings.vue'
 import BridgeProbe from './BridgeProbe.vue'
 import ModelEditor from './ModelEditor.vue'
 import { usePreferences } from './usePreferences'
@@ -12,6 +13,7 @@ const emit = defineEmits<{ documents:[]; changed: [profiles: Profiles] }>()
 const tabs = [
   { id: 'models', title: '模型与服务商', icon: Server },
   { id: 'general', title: '通用', icon: SlidersHorizontal },
+  { id: 'memory', title: '记忆', icon: Brain },
   { id: 'appearance', title: '外观与交互', icon: Palette },
   { id: 'data', title: '本地数据', icon: HardDrive },
   { id: 'diagnostics', title: '高级与诊断', icon: Activity },
@@ -122,6 +124,7 @@ defineExpose({ open })
               <div class="row">插入换行<kbd>Shift + Enter</kbd></div>
               <div class="row">粘贴截图<kbd>Ctrl + V</kbd></div>
             </div>
+            <MemorySettings v-if="tab === 'memory'" />
             <div v-show="tab === 'appearance'" class="tab-content">
               <div class="row">配色
                 <div class="options" role="group" aria-label="配色">

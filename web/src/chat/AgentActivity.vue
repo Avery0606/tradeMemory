@@ -7,6 +7,7 @@ const props=defineProps<{reply:Reply}>()
 defineEmits<{version:[id:string];source:[ref:string,event:MouseEvent,line?:number]}>()
 const status={running:'进行中',complete:'已完成',waiting:'等待审批',failed:'失败',stopped:'已停止'}
 const tools:Record<string,[string,typeof Search]>={
+  memory:['记忆',FilePenLine],show:['展示资料',Image],restore_strategy:['恢复策略',FilePenLine],
   trade_journal:['复盘库',FilePenLine],read:['读取文件',FileText],list:['浏览目录',FolderOpen],search:['搜索资料',Search],grep:['搜索文本',Search],
   edit:['编辑文件',FilePenLine],write:['写入文件',FilePenLine],delete:['删除文件',Trash2]
 }
@@ -42,7 +43,7 @@ const blocks=computed(()=>{
         <details>
           <summary>
             <component :is="tool(action.name)[1]" :class="{working:action.status==='running',scan:/read|读|图/.test(action.name),writing:/write|edit/.test(action.name)}"/>
-            <span :class="{shimmer:action.status==='running'}">{{tool(action.name)[0]}}</span>
+            <span :class="{shimmer:action.status==='running'}">{{action.name==='memory'&&action.path==='编辑记忆'&&action.status==='running'?'正在编辑记忆':tool(action.name)[0]}}</span>
             <span v-if="action.path" class="filename" :title="action.path">{{action.name==='trade_journal'?action.path:action.path.split('/').at(-1)}}</span>
             <Check v-if="action.status==='complete'" class="ok"/><CircleAlert v-if="action.status==='failed'"/>
             <ShieldCheck v-if="action.status==='waiting'"/><Pause v-if="action.status==='stopped'"/>

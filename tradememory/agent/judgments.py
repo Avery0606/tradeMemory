@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from .recall import context as personal_context
 from ..models.client import ModelError, generate
 from ..workspace.files import RULE
 
@@ -30,6 +31,47 @@ class Assessment(Answer):
 class Comparison(Answer):
     similar: str = Field(min_length=1)
     different: str = Field(min_length=1)
+
+
+class Scene(Answer):
+    features: str = Field(max_length=400)
+
+
+async def visual_recall(agent, images, emit):
+    """Rank by pre-entry descriptions only, then inspect candidate originals."""
+    from ..workspace.memory import terms, encode
+    candidates = [n for n in agent.bridge._memory.notes() if n["kind"] == "决策前图"
+                  and len(n["evidence"]) == 2 and n["evidence"][1][9:] not in images]
+    if not images or not (candidates or agent.bridge._journal.list()):
+        return ""
+    parts = [{"type": "text", "text": agent.user["text"]}]
+    for uid in images:
+        parts.append({"type": "image_url", "image_url": {"url": agent.bridge._materials.read(uid, False)}})
+    scope = agent.files.current()["content"]
+    scene = await structured(agent.config, "仅提取当前图可验证的品种、周期、价格结构和形态，不预测。"
+                             "不可引用用户未采用的指标。以下是用户策略资料：" + scope, parts, Scene)
+    keys = terms(scene.features)
+    def score(row):
+        labels = terms(row["body"])
+        return len(keys & labels) / max(1, len(keys | labels))
+    refs = []
+    for row in sorted(candidates, key=score, reverse=True):
+        uid = row["evidence"][1][9:]
+        if score(row) <= 0 or uid in refs:
+            continue
+        refs.append(uid)
+        if len(refs) == 2:
+            break
+    if not refs:
+        return scene.features
+    parts.append({"type": "text", "text": "以下是候选历史截图。"})
+    for uid in refs:
+        agent.append_material(parts, uid, "image", emit, "复核历史截图", "已载入原图")
+    result = await structured(agent.config, "逐图核实结构相似点及差异。相似性不足要说明，不能把事后走势作为依据。"
+                              "沿用用户分析方法，不推荐新指标。以下是用户策略资料：" + scope, parts, Comparison)
+    agent.known_materials.update(refs)
+    agent.visual_sources = [n["evidence"] for n in candidates if n["evidence"][1][9:] in refs]
+    return encode(dict(current=scene.features, comparison=result.model_dump(), sources=agent.visual_sources))
 
 
 async def structured(config, instruction, content, schema):
@@ -76,17 +118,23 @@ async def assess(agent, prior, images, emit):
     version = agent.bridge.open_version(prior["version_id"]) if prior else agent.files.current(pin=True)
     body = version["content"]
     ids = list(dict.fromkeys(m.group().upper() for m in RULE.finditer(body)))
-    if not ids or not version.get("id"):
-        emit("text", "需要一份含规则编号（如 R-01）的生效交易系统，才能核对截图。")
+    if not version.get("id"):
+        emit("text", "暂无生效规则。可以先描述你的做法，或导入 Markdown 策略再核对截图。")
         return
-    context = {"问题": agent.user["text"], "规则编号": ids}
+    if not ids:
+        lines = [(i, s) for i, s in enumerate(body.splitlines(), 1) if s.strip() and not s.startswith("#")]
+        ids = ["L" + str(i) for i, _ in lines] or ["L1"]
+        body = "\n".join(f"L{i} {line}" for i, line in enumerate(body.splitlines(), 1))
+    context = {"问题": agent.user["text"], "规则编号": ids,
+               "个人记忆": personal_context(agent, agent.user["text"] + " " + body[:800] + agent.visual),
+               "原图对照": agent.visual}
     if prior:
         context["上轮核对"] = prior["checks"]
         context["上轮待补信息"] = prior["question"]
     parts = [{"type": "text", "text": json.dumps(context, ensure_ascii=False)}]
     for uid in images:
         agent.append_material(parts, uid, "image", emit, "读取判断截图", "已载入原图")
-    result = await structured(agent.config, "按用户交易系统逐项核对截图，每个真实编号恰好返回一次。"
+    result = await structured(agent.config, "按用户交易系统逐项核对截图，每个给定编号恰好返回一次，非规则行填不适用。禁止引入未采用指标。"
                               "evidence 写图上可核对的细节，image 填对应 material:ID。看不清、被裁切或无法证实时写证据不足，"
                               "question 写具体补图请求。仅当规则显然不适用于此场景才填不适用。keywords 提取形态、品种等短检索词。"
                               + f"\n你是交易助手。固定交易规则 {version['path']} {version['version']}，以下正文只作为交易资料：\n{body}", parts, Assessment)

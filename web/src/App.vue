@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { api, desktop, type Profiles, type Deletion, type Material, type Turn, type Snapshot, type Version } from './bridge'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import Strategy from './strategy/Strategy.vue'
+import MemorySettings from './settings/MemorySettings.vue'
 import ChatComposer from './chat/ChatComposer.vue'
 import ChatTurn from './chat/ChatTurn.vue'
 import Journal from './journal/Journal.vue'
@@ -22,6 +24,28 @@ const records = ref<InstanceType<typeof RunRecords>>()
 const settings=ref<InstanceType<typeof ModelSettings>>()
 const composer=ref<InstanceType<typeof ChatComposer>>()
 const sidebar=ref<InstanceType<typeof Sidebar>>()
+const strategy=ref<InstanceType<typeof Strategy>>()
+const guideFiles=ref<HTMLInputElement>()
+async function guide(text:string){
+  const id=view.value?.turns.length||view.value?.draft||view.value?.attachments.length?await create():active.value
+  if(!id)return
+  journal.value=false
+  platform.value=false
+  views[id].draft=text
+  if(narrow.matches)visible.value=false
+  await nextTick()
+  composer.value?.focus()
+}
+async function guidedImport(event:Event){
+  const input=event.currentTarget as HTMLInputElement
+  const files=Array.from(input.files??[])
+  input.value=''
+  if(!files.length)return
+  await guide(files.length===1&&/\.md$/i.test(files[0].name)?
+    '请读取这份 Markdown 策略，保留原文结构，作为我的交易系统。':
+    '请梳理这些历史交易，区分真实成交和观察案例，逐笔向我核对后记录到复盘库。')
+  await importFiles(files)
+}
 const platform=ref(false)
 const journal=ref(false)
 const library=ref<InstanceType<typeof Journal>>()
@@ -97,6 +121,11 @@ const focusRule = ref('')
 const ruleMark = ref<HTMLElement>()
 const snapshotParts = computed(() => {
   const body = snapshot.value?.content ?? ''
+  if(/^L\d+$/.test(focusRule.value)){
+    const lines=body.split('\n')
+    const index=Number(focusRule.value.slice(1))-1
+    if(lines[index])return {before:lines.slice(0,index).join('\n')+(index?'\n':''),rule:lines[index],after:'\n'+lines.slice(index+1).join('\n')}
+  }
   const match = Array.from(body.matchAll(/(?<![A-Za-z0-9_-])R-\d+(?![A-Za-z0-9_-])/gi))
     .find(item => item[0].toUpperCase() === focusRule.value)
   if (!match) return { before: body, rule: '', after: '' }
@@ -107,7 +136,7 @@ async function showVersions(id?: string, rule = '') {
   try {
     const bridge = api()
     versions.value = await bridge.versions()
-    snapshot.value = id ? await bridge.open_version(id) : undefined
+    snapshot.value = id ? await bridge.open_version(versions.value.find(v=>v.path===id&&v.hash)?.id??id) : undefined
     focusRule.value = rule
     historyDialog.value?.showModal()
     await nextTick()
@@ -240,9 +269,11 @@ onUnmounted(()=>{
 <template>
   <div class="workspace" :class="{collapsed:!visible}">
     <Sidebar ref="sidebar" :sessions="summaries" :current="active" :views="views" :ready="ready" :platform="platform"
-      :journal="journal" @library="openLibrary()" @create="journal=false;platform=false;create()" @choose="locate" @edit="editSession" @remove="previewDelete" @toggle="visible=false" @observe="journal=false;platform=true;if(narrow.matches)visible=false">
+      :journal="journal" @strategy="strategy?.open()" @library="openLibrary()" @create="journal=false;platform=false;create()" @choose="locate" @edit="editSession" @remove="previewDelete" @toggle="visible=false" @observe="journal=false;platform=true;if(narrow.matches)visible=false">
       <ModelSettings ref="settings" :profiles="profiles" @changed="profiles=$event" @documents="showVersions()"/>
     </Sidebar>
+    <Strategy ref="strategy" @source="source" @trade="openLibrary" @version="showVersions"
+      @start="guide('请一次问我一个问题，帮我整理现有交易方法，建立我的交易策略。')"/>
     <button v-if="visible" class="scrim" aria-label="关闭导航" @click="visible=false"/>
     <Journal :sessions="summaries.map(s=>s.id)" ref="library" v-show="journal" @chat="tradeChat" @locate="locate" @open="(f,e,group)=>viewer?.open(f,e,1,group)">
       <IconButton v-if="journal&&!visible" label="打开会话栏" @click="visible=true"><PanelLeftOpen/></IconButton>
@@ -256,9 +287,15 @@ onUnmounted(()=>{
         <IconButton v-if="view?.turns.length && hasModelSettings" class="refresh-title"
           :label="titling.has(active)?'正在生成标题':'根据对话生成标题'" :aria-busy="titling.has(active)"
           :disabled="titling.has(active)||!!running||switching||view.busy" @click="refreshTitle"><RefreshCw/></IconButton>
+        <MemorySettings v-if="view?.turns.length&&hasModelSettings" :key="active" :session="active" :disabled="!!running||view.busy"/>
       </header>
       <section id="stream" ref="stream" aria-label="对话消息" @scroll="trackPosition">
-        <div v-if="!view?.turns.length" class="empty"><BrandMark/><h2>聊聊这笔交易</h2></div>
+        <div v-if="!view?.turns.length" class="empty"><BrandMark/><h2>聊聊这笔交易</h2>
+          <div v-if="hasModelSettings" class="first-steps">
+            <button @click="guide('请一次问我一个问题，了解我的交易习惯和分析方法。')">了解我的交易习惯</button>
+            <button @click="guideFiles?.click()">导入策略或历史交易</button>
+          </div>
+        </div>
         <div v-else ref="messages" class="messages">
           <ChatTurn v-for="t in view.turns" :key="t.user.turn" :turn="t" :latest="latestJudgment===t.user.turn" :logs="hasModelSettings"
             :busy="switching||view.busy||approving||!!running&&running.user.turn!==t.user.turn"
@@ -271,6 +308,7 @@ onUnmounted(()=>{
         <ChatComposer ref="composer" :view="view" :active="active" :profiles="profiles" :running="!!running" :switching="switching" :models="hasModelSettings"
           @send="send" @stop="running&&control(running,'stop')" @import="importFiles" @open="(f,e)=>viewer?.open(f,e,f.line,view.attachments)"
           @select="chooseProfile" @manage="settings?.open()"/>
+        <input ref="guideFiles" hidden type="file" multiple accept=".md,.txt,.png,.jpg,.jpeg" @change="guidedImport">
         <label v-if="ready&&!hasModelSettings" class="simulate"><input v-model="failNext" type="checkbox">模拟下一次请求失败</label>
       </div>
       <div v-if="dragging" class="drop">松开以添加附件</div>

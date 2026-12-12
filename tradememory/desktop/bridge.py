@@ -2,19 +2,21 @@ import asyncio
 from threading import Thread
 
 from .conversations import Conversations
+from .memories import Archive, MemoryApi
 from ..models.client import ModelError, generate, history, probe, public_error, recovery_reason
 from ..agent.close_review import close_trade
-from ..agent.judgments import assess, compare, route
+from ..agent.judgments import assess, compare, route, visual_recall
 from ..agent.file_agent import FileAgent
 from ..journal import Journal
 from ..workspace.files import WorkspaceFiles, SOURCE
+from ..workspace.memory import Memory
 from ..models.settings import ModelSettings
 from ..workspace.sessions import SessionStore
 from ..workspace.deletion import impact, remove
 from ..runs import Run, RunIndex, current_run, overview, records, restore_text_offsets
 
 
-class DesktopBridge(Conversations):
+class DesktopBridge(MemoryApi, Conversations):
     def __init__(self, store: SessionStore):
         super().__init__(store)
         self._settings = ModelSettings(store.directory.parent)
@@ -24,6 +26,8 @@ class DesktopBridge(Conversations):
         self._files = WorkspaceFiles(store)
         self._index = RunIndex(self._files, self._lock)
         self._journal = Journal(store, self._materials)
+        self._memory = Memory(self._files)
+        self._archive = Archive(self)
 
     def get_session(self, session):
         result = super().get_session(session)
@@ -122,6 +126,8 @@ class DesktopBridge(Conversations):
             loop.call_soon_threadsafe(task.cancel)
 
     def _shutdown(self):
+        self._archive.closed = True
+        self._archive.stop.set()
         with self._lock:
             for session, reply in list(self._active.items()):
                 self._pending.pop(reply.pop("approval", {}).get("id"), None)
@@ -153,6 +159,7 @@ class DesktopBridge(Conversations):
                     run = self._runs.pop(active["attempt"], None)
                     if run:
                         run.finish(active, "stopped")
+                self._memory.forget_owner(session)
                 return remove(self._files, session, retained)
 
     def model_profiles(self):
@@ -284,6 +291,11 @@ class DesktopBridge(Conversations):
             user = turns[index]["user"]
             agent = FileAgent(self, session, user, reply, config, turns)
             mode, prior, images = route(user, turns[:index])
+            if mode == "assess" or not mode and not user.get("trade") and not any(
+                    term in user["text"] for term in ("记一单", "记单", "记录这笔", "复盘库", "导入", "归档")):
+                agent.visual = await visual_recall(agent, images or [
+                    f["id"] for f in user["attachments"] if f["kind"] == "image"
+                ], emit)
             if mode == "close":
                 await close_trade(agent, prior, emit)
             elif mode == "assess":

@@ -16,6 +16,9 @@
 .empty{text-align:center;padding:24px 0 18px;animation:appear .38s var(--ease)}
 .empty .brandmark{width:44px;color:var(--accent)}
 .empty h2{margin-top:12px;font-size:28px;letter-spacing:-.7px}
+.first-steps{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:12px auto 0}
+.first-steps button{color:var(--muted);font-size:13px;border:1px solid var(--border);border-radius:8px;padding:8px 12px}
+.first-steps button:hover{background:var(--hover);color:var(--ink)}
 .fresh{grid-template-rows:auto minmax(0,1fr) auto minmax(0,1.18fr)}
 .fresh #stream{display:flex;flex-direction:column}
 .fresh .empty{margin-top:auto}

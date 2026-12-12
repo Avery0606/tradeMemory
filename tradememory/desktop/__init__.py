@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from threading import Thread
+
 import webview
 
 from ..workspace.sessions import SessionStore
@@ -24,6 +26,7 @@ def create_window(data_dir: Path | None = None, *, sample=False) -> webview.Wind
         min_size=(560, 420),
     )
     if not sample:
+        Thread(target=bridge._archive.schedule, daemon=True).start()
         window.events.closed += bridge._shutdown
     return window
 

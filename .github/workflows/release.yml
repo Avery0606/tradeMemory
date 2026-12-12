@@ -47,6 +47,7 @@ jobs:
       - run: python -m pip install -e ".[release,test]"
       - run: npm ci --prefix web
       - run: python tests/check_rules.py
+      - run: python tests/check_memory.py
       - run: python tests/check_close_reviews.py
       - name: Ensure WebView2 Runtime is available for the packaged app
         shell: pwsh
@@ -113,6 +114,10 @@ jobs:
           MSI: ${{ needs.build.outputs.msi }}
         run: |
           sha256sum "$MSI" TradeMemory.exe > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+          notes=()
+          if [[ "$GITHUB_REF_NAME" == v1.0.0 ]]; then
+            notes=(--notes "新增跨会话个人记忆、增量归档、历史截图复核与交易策略版本对比。升级前请备份工作区。自动归档默认关闭，开启后会向当前模型发送历史资料。")
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes "${notes[@]}" \
             --title "TradeMemory $GITHUB_REF_NAME" \
             "$MSI" TradeMemory.exe SHA256SUMS.txt

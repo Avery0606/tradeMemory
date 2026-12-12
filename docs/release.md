@@ -38,8 +38,8 @@
 }
 ```
 
-4. 在 Actions 查看 **Windows release**。Windows 任务校验标签与项目版本，运行规则、收盘复盘和布局检查，构建 MSI 与便携版 EXE，并从 MSI 解包验证首次启动和重启。构建或检查失败会阻止发布。
-5. 发布任务生成 SHA256 校验文件和 GitHub 更新说明。打开[最新版](https://github.com/Avery0606/tradeMemory/releases/latest)，检查标签、说明和 Assets 下的三个文件。以 `v0.1.6` 为例，用户应能下载 `TradeMemory-0.1.6-x64.msi`、`TradeMemory.exe` 和 `SHA256SUMS.txt`。下载后可用 `Get-FileHash .\TradeMemory-0.1.6-x64.msi -Algorithm SHA256` 核对摘要。
+4. 在 Actions 查看 **Windows release**。Windows 任务校验标签与项目版本，运行规则、记忆、收盘复盘和布局检查，构建 MSI 与便携版 EXE，并从 MSI 解包验证首次启动和重启。构建或检查失败会阻止发布。
+5. 发布任务生成 SHA256 校验文件和 GitHub 更新说明。打开[最新版](https://github.com/Avery0606/tradeMemory/releases/latest)，检查标签、说明和 Assets 下的三个文件。以 `v1.0.0` 为例，用户应能下载 `TradeMemory-1.0.0-x64.msi`、`TradeMemory.exe` 和 `SHA256SUMS.txt`。下载后可用 `Get-FileHash .\TradeMemory-1.0.0-x64.msi -Algorithm SHA256` 核对摘要。
 
 ## 发布失败
 

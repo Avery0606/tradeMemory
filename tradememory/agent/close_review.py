@@ -27,6 +27,8 @@ class CloseNote(Answer):
 def apply_changes(body, changes, user_text, highest, source):
     edits = []
     touched = set()
+    free = not RULE.search(body)
+    original_lines = body.splitlines()
     for c in changes:
         if c.quote not in user_text:
             raise FileError("规则变更缺少本轮说明中的原句。")
@@ -34,16 +36,22 @@ def apply_changes(body, changes, user_text, highest, source):
             if c.before or c.rule or not c.after or RULE.search(c.after):
                 raise FileError("新规则的编号须由工作区分配。")
             highest += 1
-            rule = f"R-{highest:02}"
-            after = f"{rule} {c.after}"
+            rule = f"L{len(body.splitlines())+2}" if free else f"R-{highest:02}"
+            after = c.after if free else f"{rule} {c.after}"
             after += f"（依据：{c.reason}；来源 {source}）"
             body += "\n\n" + after + "\n"
         else:
             rule, after = c.rule, c.after
-            if (not RULE.fullmatch(rule) or rule in touched or not c.before or body.count(c.before) != 1
+            if free:
+                if c.before not in original_lines or body.count(c.before) != 1 or not c.before.strip():
+                    raise FileError("原文定位不唯一，请精确引用一行。")
+                rule = "L" + str(original_lines.index(c.before) + 1)
+                if rule in touched or (c.kind == "修改" and (not after or after == c.before)):
+                    raise FileError("请逐行提供明确的修改内容。")
+            elif (not RULE.fullmatch(rule) or rule in touched or not c.before or body.count(c.before) != 1
                     or set(RULE.findall(c.before)) != {rule}):
                 raise FileError("原规则定位不唯一，未发布这批变更。")
-            if c.kind == "修改" and (set(RULE.findall(after)) != {rule} or after == c.before):
+            if not free and c.kind == "修改" and (set(RULE.findall(after)) != {rule} or after == c.before):
                 raise FileError("修改须保留原编号并给出新条件。")
             if c.kind == "停用" and after:
                 raise FileError("停用的规则不能带替换正文。")
@@ -74,7 +82,7 @@ async def close_trade(agent, prior, emit):
             refs.append(agent.append_material(parts, material["id"], material["kind"], emit, "读取收盘资料", "已载入原件"))
         refs = list(dict.fromkeys(refs))
         note = await structured(agent.config, "整理收盘复盘。只记录结果或资料不足时 changes 为空。只有用户明确提出有依据的纪律变化才生成变更。"
-                                "quote 逐字摘录本轮说明。新增时 rule 和 before 留空，after 只写新条件。修改和停用时 before 精确复制原文整条规则（含编号），"
+                                "quote 逐字摘录本轮说明。新增时 rule 和 before 留空，after 只写新条件。修改和停用时 before 精确复制原文整行（含原有编号，无编号则 rule 留空），"
                                 "修改后的 after 保留原编号，停用的 after 留空。下列是当前规则资料。\n" + base["content"], parts, CloseNote)
         highest = max((int(n[2:]) for n in agent.files.historical_rules(base["path"])), default=0)
         after, edits = apply_changes(base["content"], note.changes, agent.user["text"], highest, supplement)

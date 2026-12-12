@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import type { SessionView } from './useConversations'
 import {computed, nextTick, ref} from 'vue'
-import { LibraryBig, Activity, Ellipsis, LoaderCircle, PanelLeftClose, Pencil, Pin, PinOff, Search, SquarePen, Trash2, X } from 'lucide-vue-next'
+import { BookOpen, LibraryBig, Activity, Ellipsis, LoaderCircle, PanelLeftClose, Pencil, Pin, PinOff, Search, SquarePen, Trash2, X } from 'lucide-vue-next'
 import type {Summary} from '../bridge'
 import IconButton from '../ui/IconButton.vue'
 import BrandMark from '../ui/BrandMark.vue'
 import Popup from '../ui/Popup.vue'
 
 const props=defineProps<{sessions:Summary[]; current:string; views:Record<string,SessionView>; ready:boolean; platform:boolean; journal:boolean}>()
-const emit=defineEmits<{choose:[id:string];create:[];toggle:[];remove:[id:string];edit:[id:string,title:string|null,pinned:boolean|null];observe:[];library:[]}>()
+const emit=defineEmits<{choose:[id:string];create:[];toggle:[];remove:[id:string];edit:[id:string,title:string|null,pinned:boolean|null];observe:[];library:[];strategy:[]}>()
 const searchDialog=ref<HTMLDialogElement>()
 const renameDialog=ref<HTMLDialogElement>()
 const query=ref('')
@@ -63,6 +63,7 @@ defineExpose({search})
     <button class="nav-link new-chat" :disabled="!ready" @click="emit('create')"><SquarePen/>新对话</button>
     <button class="nav-link" @click="search"><Search/>搜索会话<kbd>Ctrl K</kbd></button>
     <button class="nav-link" :aria-current="journal?'page':undefined" :disabled="!ready" @click="emit('library')"><LibraryBig/>复盘库</button>
+    <button class="nav-link" :disabled="!ready" @click="emit('strategy')"><BookOpen/>交易策略</button>
     <nav aria-label="会话历史">
       <section v-for="[group,items] in groups" :key="group">
         <h3>{{group}}</h3>

@@ -18,7 +18,26 @@ export interface Trade {
 export type TradeRef = {id:string; label:string}
 export type TradeLink = Pick<Trade, 'trade_id'|'symbol'|'day'|'side'|'pnl'|'unit'>
 interface UserMessage { trade?:TradeRef; created?: string; id?: string; turn: string; text: string; attachments?: Material[] }
-export interface Version { id: string; path: string; version: string; hash: string | null }
+export interface ArchiveState {
+  running:boolean; completed:number; total:number; error:string; session:string
+  auto:boolean; last:string; pending:number; materials:number; dirty:boolean
+}
+export type Change = {kind:string; before:string; after:string}
+export type StrategyState = {
+  current:{id?:string; content:string; path:string; version:string}
+  versions:Version[]
+  proposal?:{content:string; reason:string; evidence:string[]; base:string|null}
+}
+export interface Presentation {
+  view:'trades'|'images'|'statistics'|'strategy'
+  trades?:Trade[]; images?:Material[]; changes?:Change[]; version?:string
+  statistics?:{unit:string; known:number; count:number; wins:number; losses:number; pnl:string}[]
+}
+export interface Version {
+  id:string; path:string; version:string; hash:string|null
+  updated?:string; origin?:string; restored?:string; reason?:string; evidence?:string[]
+  missing?:string[]; review?:boolean
+}
 export interface Snapshot extends Version { content: string; sources: string[] }
 export interface Approval { id: string; tool: string; path: string; preview: string; reason: string; risk: string; base: string; endpoint: string; line?: number }
 export interface Profile extends ModelSettings {
@@ -27,7 +46,7 @@ export interface Profile extends ModelSettings {
 }
 export interface Profiles { active: string; profiles: Profile[] }
 interface Timing { created?: string; ended?: string; duration_ms?: number; offset_ms?: number }
-export type Action = Timing & { id?: string; request_id?: string; name: string; status: string; result?: string; detail?: string; path?: string; reason?: string; decision?: string }
+export type Action = Timing & { display?:Presentation; id?: string; request_id?: string; name: string; status: string; result?: string; detail?: string; path?: string; reason?: string; decision?: string }
 export interface Request extends Timing {
   input_count?: number
   budget?: {estimated:number; reserve:number; limit?:number; summary?:string; sources?:{message:string; attempt:string}[]}
@@ -42,6 +61,7 @@ export interface Run {
 }
 export type Entry = Omit<Run, 'requests'> & { title:string; request_count:number }
 export interface Reply {
+  memory_refs?:string[]
   context?: { profile:string; model:string; created:string; prompt:number|null; tools:number; compressed:number }
   recovery?: 'context' | 'balance'
   record_error?: boolean
@@ -64,6 +84,12 @@ export interface Reply {
 }
 export interface Turn { user: UserMessage; reply: Reply }
 interface Api {
+  memory_status():Promise<ArchiveState>
+  archive_memory(session:string):Promise<ArchiveState>
+  auto_memory(enabled:boolean):Promise<ArchiveState>
+  strategy_state():Promise<StrategyState>
+  strategy_diff(before:string,after:string):Promise<Change[]>
+  decide_strategy(operation:string,base:string|null,target:string):Promise<{ok?:boolean;error?:string}>
   list_trades():Promise<Trade[]>
   deletion_preview(session:string): Promise<Deletion | null>
   delete_session(session:string, revision:string): Promise<{deleted?:boolean; cleanup_pending?:boolean; error?:string}>

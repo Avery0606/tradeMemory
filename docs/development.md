@@ -10,6 +10,7 @@ Python 启动桌面程序，WebView2 加载本地 Vue 构建产物。界面通�
 | --- | --- |
 | `web/src/main.ts`、`App.vue` | 应用挂载、视图切换和跨功能协调 |
 | `web/src/bridge.ts` | 桌面接口、跨端类型和就绪事件 |
+| `web/src/strategy/` | 单一策略版本页和差异展示，见[记忆方案](design/MEMORY.md) |
 | `web/src/chat/`、`journal/`、`materials/`、`settings/`、`observability/` | 对话、复盘库、附件、设置、运行记录各自的组件与逻辑 |
 | `web/src/ui/`、`styles/` | 通用组件和全局样式。功能专用样式随组件存放 |
 | `tradememory/__main__.py`、`desktop/` | 命令行入口、窗口、桥接方法、会话和后台任务生命周期 |
@@ -33,7 +34,7 @@ Python 启动桌面程序，WebView2 加载本地 Vue 构建产物。界面通�
 .\.venv\Scripts\python.exe -m pip install -e ".[test]"
 npm --prefix web run build
 if ($LASTEXITCODE) { throw "前端构建失败" }
-foreach ($name in 'layout','desktop','conversations','materials','model_protocol','rules','approval_desktop','judgments','close_reviews','journal','observability','remaining') {
+foreach ($name in 'layout','desktop','conversations','materials','model_protocol','rules','approval_desktop','judgments','close_reviews','journal','memory','memory_desktop','observability','remaining') {
     .\.venv\Scripts\python.exe "tests/check_$name.py"
     if ($LASTEXITCODE) { throw "验收失败 $name" }
 }
@@ -46,6 +47,7 @@ foreach ($name in 'layout','desktop','conversations','materials','model_protocol
 | `model_protocol`、`observability` | 模型协议、凭据隔离、档位切换、计时、用量和索引 |
 | `rules`、`approval_desktop` | 审批模式、权限、版本冲突和中断恢复 |
 | `judgments`、`close_reviews`、`journal` | 截图核对、补图、历史引用、规则变更、交易查询与统计 |
+| `memory`、`memory_desktop` | 临时记忆库、跨会话、归档重试、视觉复核、100 笔交易召回、策略发布与恢复、桌面展示 |
 | `remaining` | 删除预览、引用保留、撤销审批、上下文压缩与恢复 |
 
 仅检查目录初始化时运行 `.\.venv\Scripts\python.exe -m tradememory --check --data-dir build/check-workspace`。
@@ -63,7 +65,7 @@ foreach ($name in 'layout','desktop','conversations','materials','model_protocol
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -e ".[release]"
 .\.venv\Scripts\python.exe packaging/build_windows.py
-.\.venv\Scripts\python.exe tests/check_release.py dist/TradeMemory-0.1.6-x64.msi
+.\.venv\Scripts\python.exe tests/check_release.py dist/TradeMemory-1.0.0-x64.msi
 ```
 
 验收脚本从 MSI 提取程序，在临时工作区通过真实窗口验证首次和再次使用。加 `--install` 会在本机尚未安装同一产品时，临时执行当前用户安装，验证开始菜单入口并卸载。桌面进程仅保留 Windows 系统目录的 PATH。模型协议由本机受控端点提供。

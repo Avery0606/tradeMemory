@@ -1,8 +1,8 @@
 <div align="center">
   <img src="docs/media/icon.png" width="72" alt="">
   <h1>TradeMemory</h1>
-  <p><strong>给个人交易者的 Windows 桌面复盘工具</strong></p>
-  <p>从一张行情截图开始，把入场理由、当时的规则和最后的盈亏留在一起。</p>
+  <p><strong>了解你过去交易习惯的 AI 交易伙伴 · Windows x64</strong></p>
+  <p>从一张行情截图开始，找回自己的交易经历，核对当时的判断，逐步修订交易策略。</p>
   <p><a href="https://github.com/Avery0606/tradeMemory/releases/latest"><strong>下载最新版 Windows x64</strong></a> · <a href="https://github.com/Avery0606/tradeMemory/releases">历史版本</a></p>
   <p>
     <a href="https://github.com/Avery0606/tradeMemory/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/Avery0606/tradeMemory?style=flat-square&amp;color=bd501d&amp;label=Stars"></a>
@@ -20,9 +20,18 @@
 | 想弄清楚的问题 | 在哪里看 |
 | --- | --- |
 | 入场时有哪些条件还没确认？ | 在对话中上传截图，请模型逐条列出依据和缺失信息，补图后继续核对。 |
-| 以前遇到过类似情况吗？ | 在同一段对话里追问，让模型检索已发布的历史复盘，比较相似点和差异。 |
+| 以前遇到过类似情况吗？ | 开新对话也能召回已整理的经历，查看相关交易、原图和复盘。 |
 | 上周的亏损集中在哪几笔？ | 在盈亏日历点选日期，打开交易卡片查看原图、笔记和原对话。 |
 | 哪个品种对结果影响最大？ | 在数据分析中查看累计净盈亏曲线，点击品种回到对应交易。 |
+
+## v1.0 个人交易记忆
+
+- **即时记忆**　试着说「记住，我只看价格结构」。也可以让助手纠正、忘记或暂停提醒某条记忆。
+- **增量归档**　点击会话标题旁的归档按钮，或在「设置 → 记忆」批量整理。可选开启每日空闲整理。
+- **策略版本**　侧栏「交易策略」展示当前 Markdown、变更原因和历史差异。可在界面恢复旧版，也可以在对话中指定版本。
+- **案例对照**　模型可按需展示交易卡片、截图对比、统计和策略差异。截图检索依赖视觉模型提取的特征，可能漏检或误判。
+
+归档和跨会话分析会把相关资料发送给当前模型，可能产生费用。相关案例只用于复盘，无法保证提高胜率。参见[记忆与策略使用说明](docs/guide.md#记忆与策略)。
 
 ## 操作演示
 

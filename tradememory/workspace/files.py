@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 
 from .storage import atomic, digest, put_json
 from .materials import MaterialStore, decode_text
+from .sessions import timestamp
 from ..models.client import ModelError
 
 
@@ -276,7 +277,7 @@ class WorkspaceFiles:
             raise FileError("版本快照已损坏，无法读取。")
         return data
 
-    def execute(self, name, args, proposal, permit, workflow=None):
+    def execute(self, name, args, proposal, permit, workflow=None, *, attribution=None):
         with self.store.transaction():
             state = self.manifest()
             identity = digest(json.dumps([name, args, proposal["stamp"]], sort_keys=True).encode())
@@ -337,6 +338,17 @@ class WorkspaceFiles:
             if data is not None:
                 atomic(self.internal(permit + ".md"), data)
             version = self.record(state, path, permit, data)
+            version.update(origin="对话修改", reason="", evidence=[])
+            if attribution:
+                for field in ("origin", "reason", "evidence"):
+                    if field in attribution:
+                        version[field] = attribution[field]
+            restored = next((v for v in reversed(state["versions"]) if data is not None
+                             and v["path"].casefold() == path.casefold() and v["hash"] == version["hash"]), None)
+            if restored:
+                version.update(origin="恢复历史版本", restored=restored["id"])
+                if attribution and attribution.get("restored"):
+                    version["restored"] = attribution["restored"]
             version["operation"] = identity
             if workflow:
                 version["workflow"] = workflow
@@ -360,4 +372,5 @@ class WorkspaceFiles:
     @staticmethod
     def record(state, path, uid, data):
         n = 1 + sum(v["path"].casefold() == path.casefold() for v in state["versions"])
-        return {"id": uid, "path": path, "version": f"v{n}", "hash": digest(data) if data is not None else None}
+        return {"id": uid, "path": path, "version": f"v{n}", "hash": digest(data) if data is not None else None,
+                "updated": timestamp(), "origin": "本地编辑", "parent": WorkspaceFiles.latest(state, path).get("id")}

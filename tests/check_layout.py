@@ -17,6 +17,15 @@ with TemporaryDirectory() as folder, sync_playwright() as driver:
       model:'Test',profile:'a',total_ms:850,first_ms:300,usage:{total_tokens:120},requests:[],
       actions:[{id:'one',name:'read',status:'complete',result:'完成',offset_ms:320,duration_ms:50}]}
     window.pywebview={api:{
+      strategy_state:async()=>({current:{id:'two',version:'v2'},versions:[
+        {id:'two',version:'v2',origin:'AI 自动整理',updated:session.updated,reason:'按照用户反思补充确认条件'},
+        {id:'one',version:'v1'}]}),
+      open_version:async id=>({id,content:'# 我的交易策略\\n'+(id==='two'?'等待确认':'先观察')}),
+      strategy_diff:async()=>[{kind:'修改',before:'先观察',after:'等待确认'}],
+      decide_strategy:async(op,base,target)=>{window.restore=[op,base,target];return {ok:true}},
+      memory_status:async()=>({auto:false,pending:3,materials:1}),
+      archive_memory:async()=>({running:false,completed:3,total:3,pending:0,materials:0}),
+      auto_memory:async auto=>({auto,pending:3,materials:1}),
       list_sessions:async()=>[session], get_session:async()=>({turns:[{user:{turn:'b',text:'回顾今天的交易'},reply:{...run,text:'## 复盘\\n已经完成。',stages:['已加载 1 个附件'],thoughts:{0:{text:'测试模型输出',summary:false}}}}]}),
       run_index:async()=>[run],run_records:async()=>[run],model_settings:async()=>({}),
       model_profiles:async()=>({active:'a',profiles:[{id:'a',label:'Test',model:'Test',protocol:'deepseek',efforts:['high'],effort:'high'}]}),
@@ -65,6 +74,20 @@ with TemporaryDirectory() as folder, sync_playwright() as driver:
             page.locator('#nav-toggle').click()
         page.locator('#model-settings').click()
         check(f'settings{width}')
+        page.locator('[data-tab=memory]').click()
+        page.locator('.memory-options input').check()
+        page.locator('.memory-options .primary').click()
+        page.get_by_text('已归档 3 项').wait_for()
+        check(f'memory{width}')
+        page.keyboard.press('Escape')
+        page.get_by_role('button',name='交易策略',exact=True).click()
+        page.locator('.strategy ins').wait_for()
+        check(f'strategy{width}')
+        assert page.locator('.strategy-body').evaluate('e=>e.scrollWidth<=e.clientWidth')
+        page.locator('.strategy nav button').last.click()
+        page.locator('.strategy footer .primary').click()
+        page.locator('.strategy footer .primary').click()
+        page.wait_for_function('window.restore?.join() === "restore,two,one"')
         page.keyboard.press('Escape')
         page.keyboard.press('Control+k')
         page.locator('.search input').fill('收盘')

@@ -135,6 +135,8 @@ class Conversations:
             records = [r for r in records if not (
                 r.get("role") == "assistant" and r["turn"] == reply["turn"]
             )]
+            if reply["status"] == "complete":
+                records[0]["memory_revision"] = reply["attempt"]
             self._store.write([*records, reply])
 
     def _finish(self, session: str, reply: dict, status: str) -> None:
@@ -171,6 +173,25 @@ class Conversations:
 
 
 class SampleConversations(Conversations):
+    def strategy_state(self):
+        return dict(current=dict(path="", content="", version=""), versions=[], proposal=None)
+
+    def strategy_diff(self, before, after):
+        return []
+
+    def decide_strategy(self, operation, base, target):
+        return {"error": "示例模式不发布版本。"}
+
+    def memory_status(self):
+        return dict(running=False, completed=0, total=0, error="", session="", auto=False,
+                    last="", pending=0, materials=0, dirty=False)
+
+    def archive_memory(self, session=""):
+        return {**self.memory_status(), "error": "示例模式不归档。"}
+
+    def auto_memory(self, enabled):
+        return self.memory_status()
+
     def _launch(self, session, user, reply, fail):
         reply["actions"].append({"name": "读取本轮消息", "status": "running", "result": ""})
         self._schedule(session, reply["attempt"], user["text"], fail, 0)
