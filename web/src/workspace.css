@@ -172,3 +172,11 @@ button:enabled:active { transform: translateY(1px); }
 .markdown th, .markdown td { padding:.25em .6em; border:1px solid var(--border); }
 .material-viewer.image-dialog[open] { width:96vw; max-width:96vw; height:94vh; max-height:94vh; display:flex; flex-direction:column; }
 @media (prefers-reduced-motion:reduce) { button { transition:none; } }
+
+.profile-bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-block:8px; min-width:0 }
+.profile-bar select, .model-settings select { max-width:min(100%, 220px); border:1px solid var(--border); padding:5px 8px; border-radius:7px; color:inherit; background:var(--canvas); font:inherit }
+.compose-tools .profile-bar { margin:0 auto 0 6px; flex:1 }
+.compose-tools select { max-width:min(21vw,200px); border-color:transparent; cursor:pointer }
+.model-settings .profile-bar label { display:flex; align-items:center }
+.log-link { font-size:12px; color:var(--muted); margin-left:8px }
+.turn-details pre, .stages p { white-space:pre-wrap; overflow-wrap:anywhere; max-height:32vh; overflow:auto }

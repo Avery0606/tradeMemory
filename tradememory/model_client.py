@@ -5,6 +5,8 @@ import secrets
 from io import BytesIO
 from urllib.parse import urlsplit
 
+from .runs import current_run
+
 import httpx
 import openai
 from PIL import Image, ImageDraw, ImageFont
@@ -23,6 +25,8 @@ def public_error(exc):
     if isinstance(exc, openai.APIStatusError):
         if any(word in str(exc).lower() for word in ("context_length", "context length", "context window", "maximum context", "too many tokens")):
             return "请求超出模型上下文长度，请缩短输入或切换模型。"
+        if exc.status_code in (400,422) and any(x in str(exc).lower() for x in ("reasoning_effort", "thinking", "reasoning effort")):
+            return "端点拒绝当前思考参数，请切回默认档位或检查模型配置。"
         descriptions = {400: "端点拒绝了请求内容或此项能力", 401: "API Key 鉴权失败",
                         402: "账户余额不足", 403: "端点拒绝访问", 404: "端点或模型不存在",
                         422: "端点无法处理请求内容", 429: "请求受到限流"}
@@ -56,18 +60,32 @@ def history(turns, target, materials):
                 else:
                     parts.append({"type": "text", "text": f"{file['name']}\n{data}"})
             messages.append({"role": "user", "content": parts if user.get("attachments") else user["text"]})
+            if run := current_run.get():
+                run.mark(messages[-1], user)
             return messages
         if reply["status"] == "complete":
             text = user["text"] or "、".join(f["name"] for f in user.get("attachments", []))
             messages.extend([{"role": "user", "content": text}, {"role": "assistant", "content": reply["text"]}])
+            if run := current_run.get():
+                run.mark(messages[-2], user)
+                run.mark(messages[-1], reply)
     raise ModelError("找不到本轮消息。")
 
 
-async def generate(config, messages, emit, *, streaming=True, tools=True, max_rounds=MAX_TOOL_ROUNDS, file_agent=None):
+async def generate(config, messages, emit, *, streaming=True, tools=True, max_rounds=MAX_TOOL_ROUNDS, file_agent=None, purpose="对话"):
     if not (config.key and config.model and config.base_url):
         raise ModelError("请先在模型设置中填写端点、模型名和 API Key。")
     options = {}
-    if urlsplit(config.base_url).hostname == "api.deepseek.com":
+    run = current_run.get()
+    if streaming:
+        options["stream_options"] = {"include_usage": True}
+    if config.protocol == "effort" and config.effort != "default":
+        options["reasoning_effort"] = "none" if config.effort == "off" else config.effort
+    elif config.protocol in ("thinking", "deepseek") and config.effort != "default":
+        options["extra_body"] = {"thinking": {"type": "disabled" if config.effort == "off" else "enabled"}}
+        if config.effort in ("high", "max"):
+            options["extra_body"]["reasoning_effort"] = config.effort
+    elif urlsplit(config.base_url).hostname == "api.deepseek.com":
         options["extra_body"] = {"thinking": {"type": "disabled"}}
     if tools:
         options["tools"] = [{"type": "function", "function": {
@@ -82,20 +100,44 @@ async def generate(config, messages, emit, *, streaming=True, tools=True, max_ro
         for step in range(max_rounds + 1):
             await asyncio.sleep(0)
             request = [{"role": "system", "content": file_agent.prompt()}, *messages] if file_agent else messages
-            response = await client.chat.completions.create(model=config.model, messages=request,
-                                                           stream=streaming, **options)
+            if run:
+                run.begin(purpose, request)
+            try:
+                response = await client.chat.completions.create(model=config.model, messages=request,
+                                                               stream=streaming, **options)
+            except openai.APIStatusError as exc:
+                if (exc.status_code not in (400, 422) or "stream_options" not in options
+                        or "stream_options" not in str(exc).lower()):
+                    raise
+                options.pop("stream_options")
+                if run:
+                    run.end("failed")
+                    run.stage("端点不支持流式用量参数，已移除此参数重试")
+                    run.begin(purpose, request)
+                response = await client.chat.completions.create(model=config.model, messages=request,
+                                                               stream=streaming, **options)
+            summary = ""
+            rationale = ""
             calls = {}
             text = ""
             finish = None
             if streaming:
                 async with response:
                     async for chunk in response:
+                        if run:
+                            run.observe(chunk)
                         if not chunk.choices:
                             continue
                         choice = chunk.choices[0]
                         finish = choice.finish_reason or finish
                         delta = choice.delta
+                        fragment = getattr(delta, "reasoning_summary", None)
+                        if isinstance(fragment, str):
+                            summary += fragment
+                        rationale += getattr(delta, "reasoning_content", None) or ""
                         if delta.content:
+                            if run:
+                                run.fragment(delta.content)
                             text += delta.content
                             if not file_agent or not file_agent.secret_values:
                                 emit("text", delta.content)
@@ -107,12 +149,22 @@ async def generate(config, messages, emit, *, streaming=True, tools=True, max_ro
                                 call["function"]["name"] += item.function.name or ""
                                 call["function"]["arguments"] += item.function.arguments or ""
             else:
+                if run:
+                    run.observe(response)
                 choice = response.choices[0]
                 finish = choice.finish_reason
                 text = choice.message.content or ""
+                summary = getattr(choice.message, "reasoning_summary", "")
                 if text:
+                    if run:
+                        run.fragment(text)
                     emit("text", text)
                 calls = {i: c.model_dump(exclude_none=True) for i, c in enumerate(choice.message.tool_calls or [])}
+            if run:
+                if isinstance(summary, str) and summary and not run.sensitive:
+                    run.stage("模型摘要 · " + summary)
+                valid = (finish == "stop" and not calls and text.strip()) or (finish == "tool_calls" and calls)
+                run.end("complete" if valid else "failed", text, list(calls.values()))
             if streaming and file_agent and file_agent.secret_values and text:
                 emit("text", file_agent.redact(text))
             if finish == "stop" and not calls and text.strip():
@@ -122,6 +174,10 @@ async def generate(config, messages, emit, *, streaming=True, tools=True, max_ro
             if step >= max_rounds:
                 raise ModelError("已达到本轮工具调用次数上限。")
             messages.append({"role": "assistant", "content": text or None, "tool_calls": list(calls.values())})
+            if run:
+                run.mark(messages[-1])
+            if rationale:
+                messages[-1]["reasoning_content"] = rationale
             images = []
             for call in calls.values():
                 await asyncio.sleep(0)
@@ -135,16 +191,18 @@ async def generate(config, messages, emit, *, streaming=True, tools=True, max_ro
                         images.append({"type": "image_url", "image_url": {"url": content}})
                         content = f"读取成功，{source} 的像素数据位于随附的多模态消息。"
                     messages.append({"role": "tool", "tool_call_id": call["id"], "content": content})
+                    if run:
+                        run.mark(messages[-1])
                     continue
                 action = {"id": call["id"], "name": name, "status": "running", "result": ""}
                 emit("action", action.copy())
                 if name not in TOOLS:
                     action.update(status="failed", result="未知工具")
                 else:
-                    schema, run, _ = TOOLS[name]
+                    schema, execute, _ = TOOLS[name]
                     try:
                         args = schema.model_validate_json(call["function"]["arguments"])
-                        value = await asyncio.to_thread(run, **args.model_dump())
+                        value = await asyncio.to_thread(execute, **args.model_dump())
                         action.update(status="complete", result=value)
                     except ValidationError:
                         action.update(status="failed", result="工具参数无效")
@@ -153,6 +211,8 @@ async def generate(config, messages, emit, *, streaming=True, tools=True, max_ro
                 emit("action", action.copy())
                 messages.append({"role": "tool", "tool_call_id": call["id"],
                                  "content": json.dumps({"status": action["status"], "result": action["result"]})})
+                if run:
+                    run.mark(messages[-1])
             if images:
                 messages.append({"role": "user", "content": images})
 

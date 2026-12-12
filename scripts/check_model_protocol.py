@@ -13,6 +13,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
 from unittest.mock import patch
+from uuid import uuid4
 
 from PIL import Image
 
@@ -160,6 +161,8 @@ def check(root, server, other):
             Image.new("RGB", (37, 19), "red").save(buf, fmt)
             material = bridge.import_material("chart." + suffix, base64.b64encode(buf.getvalue()).decode())
             assert send(a, "image", [material["id"]])["status"] == "complete"
+            record, = bridge.run_records(a, bridge.get_session(a)["turns"][-1]["user"]["turn"])
+            assert "data:image/" not in str(record) and "material:" + material["id"] in str(record)
             parts = server.requests[-1][2]["messages"][-1]["content"]
             header, data = parts[1]["image_url"]["url"].split(",")
             assert header == f"data:image/{fmt.lower()};base64" and base64.b64decode(data) == buf.getvalue()
@@ -212,6 +215,9 @@ def check(root, server, other):
         assert retry["attempt"] != failed_image["reply"]["attempt"]
         assert finish(a, failed_image)["status"] == "complete"
         assert server.requests[-1][2]["messages"] == failed_payload
+        logs = bridge.run_records(a, failed_image["user"]["turn"])
+        assert [r["status"] for r in logs] == ["complete", "failed"]
+        assert all(key not in str(log) for log in logs)
         matching = [r for r in bridge._store.read(a) if r.get("turn") == failed_image["user"]["turn"]]
         assert len(matching) == 2 and matching[0]["attachments"][0]["id"] == material["id"]
         server.respond = lambda p: (200, [frame("partial")])
@@ -235,6 +241,16 @@ def settings_window(root, url, phase):
     import webview
     from check_conversations import DesktopCheck
 
+    if phase == "reload":
+        store = SessionStore(root / "sessions")
+        summary = store.create()
+        summary.update(title="Legacy", updated="2000-01-01T00:00:00+00:00")
+        rows = [summary]
+        for i in range(500):
+            turn = str(uuid4())
+            rows.extend([dict(role="user", turn=turn, text=str(i)),
+                         dict(role="assistant", turn=turn, text="old", actions=[], status="complete")])
+        store.write(rows)
     window = create_window(root)
     failures = []
     done = []
@@ -276,6 +292,17 @@ def settings_window(root, url, phase):
                 t.send("test action")
                 t.wait("statusOfReply()==='complete'")
                 t.wait("document.querySelector('.actions').textContent.includes('失败') && document.querySelector('.actions').textContent.includes('未知工具')")
+                t.wait("document.querySelector('.stages')?.open === false")
+                t.click(".log-link")
+                t.wait("document.querySelector('.logs').open && document.querySelector('.logs').textContent.includes('未知工具')")
+                assert "fixture-only" not in t.js("document.querySelector('.logs').textContent")
+                t.click(".logs > p button")
+                t.wait("document.querySelector('[data-result-id=test]')?.open")
+                t.js("const e=document.querySelector('.logs select');e.selectedIndex=1;e.dispatchEvent(new Event('change'))")
+                t.wait("document.querySelectorAll('.logs select')[1].options.length===500 && document.querySelector('.logs').textContent.includes('未记录')")
+                t.js("const e=document.querySelector('.logs select');e.selectedIndex=0;e.dispatchEvent(new Event('change'))")
+                t.wait("document.querySelector('.logs').textContent.includes('未知工具')")
+                t.click(".logs header button:last-child")
             done.append(True)
         except Exception as exc:
             failures.append(exc)

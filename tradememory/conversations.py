@@ -10,7 +10,7 @@ from .materials import MaterialStore
 
 def new_reply(turn: str) -> dict:
     return {
-        "role": "assistant", "turn": turn, "attempt": str(uuid4()),
+        "role": "assistant", "created": timestamp(), "turn": turn, "attempt": str(uuid4()),
         "text": "", "status": "running", "actions": [],
     }
 
@@ -65,7 +65,7 @@ class Conversations:
             if session in self._active:
                 raise ValueError("请等待本轮回复完成。")
             message_id = str(uuid4())
-            user = {"role": "user", "id": message_id, "turn": message_id, "text": text, "attachments": attachments, "judgment": judgment}
+            user = {"role": "user", "created": timestamp(), "id": message_id, "turn": message_id, "text": text, "attachments": attachments, "judgment": judgment}
             with self._store.transaction():
                 records = self._store.read(session)
                 summary = records[0]

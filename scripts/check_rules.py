@@ -32,7 +32,8 @@ def verify(root, server):
         if not payload.get("stream"):
             assert "tools" not in payload and secret not in str(payload)
             body = json.dumps(dict(zip(("risk", "reason"), risk))) if risk else "?"
-            return 200, {"choices": [{"message": {"role":"assistant", "content":body}, "finish_reason":"stop"}]}
+            return 200, {"choices": [{"message": {"role":"assistant", "content":body}, "finish_reason":"stop"}],
+                         "usage": {"prompt_tokens": 7, "completion_tokens": 3, "total_tokens": 10}}
         if payload["messages"][-1]["role"] == "user" and plan:
             calls = [tool(i, name, json.dumps(args), str(i)) for i, (name,args) in enumerate(plan)]
             plan.clear()
@@ -107,6 +108,9 @@ def verify(root, server):
         assert decide(c, ok)["ok"]
         reply = finish(s)
         assert secret not in str(reply)
+        record, = bridge.run_records(a, c["turn"])
+        assert secret not in str(record) and record["wait_ms"] > 0
+        assert any(r["kind"] == "风险审核" and r["usage"]["total_tokens"] == 10 for r in record["requests"])
         assert (secret in str(server.requests[start:])) == ok
         if ok:
             assert "ID=first" not in str(server.requests[start:])

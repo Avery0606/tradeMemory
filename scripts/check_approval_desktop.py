@@ -42,7 +42,7 @@ def check(root, server):
             for mode in ("ask","review"):
                 t.click("#model-settings")
                 t.wait("document.querySelector('.model-settings').open")
-                t.js("const e=document.querySelector('.model-settings select');e.value=" + json.dumps(mode) + ";e.dispatchEvent(new Event('change'))")
+                t.js("const e=document.querySelector('#approval-mode');e.value=" + json.dumps(mode) + ";e.dispatchEvent(new Event('change'))")
                 t.click(".model-settings header button")
                 assert bridge.approval_mode() == mode
                 args = dict(path=main,content="R-01 只交易确认信号 " + mode)
@@ -73,7 +73,7 @@ def check(root, server):
                     t.wait("statusOfReply()==='complete'")
                     action = bridge.get_session(t.js("current()"))["turns"][-1]["reply"]["actions"][-1]
                     if name == "write":
-                        t.click("article:last-child .turn-details summary")
+                        t.click("article:last-child .turn-details:not(.stages) summary")
                         t.click("article:last-child .actions li button")
                         t.wait("document.querySelector('dialog[aria-label=文档版本]').open")
                         t.click("dialog[aria-label=文档版本] section button")

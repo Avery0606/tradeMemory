@@ -5,11 +5,29 @@ interface Summary { id: string; title: string; updated: string }
 export interface Material {
   id: string; name: string; path: string; kind: 'text' | 'image'; line?: number; excerpt?: string
 }
-interface UserMessage { id?: string; turn: string; text: string; attachments?: Material[] }
+interface UserMessage { created?: string; id?: string; turn: string; text: string; attachments?: Material[] }
 export interface Version { id: string; path: string; version: string; hash: string | null }
 export interface Snapshot extends Version { content: string; sources: string[] }
 export interface Approval { id: string; tool: string; path: string; preview: string; reason: string; risk: string; base: string; endpoint: string; line?: number }
+export interface Profile {
+  id: string; label: string; model: string; base_url: string; has_key: boolean
+  protocol: string; efforts: string[]; effort: string; limit: number | null
+}
+export interface Profiles { active: string; profiles: Profile[] }
+export interface RequestLog {
+  id: string; kind: string; created: string; duration_ms?: number; first_ms?: number; status: string
+  usage?: Record<string, any>; messages: {role: string; created: string; content: unknown; tool_calls?: unknown; tool_call_id?: string}[]
+}
+export interface RunLog {
+  attempt: string; model: string; profile: string; effort: string; created: string; status: string
+  total_ms: number; generation_ms: number; wait_ms: number; first_ms?: number; requests: RequestLog[]
+  error?: string; actions: {id:string; name:string; status:string; result:string}[]; usage?: Record<string,number>
+}
 export interface Reply {
+  record_error?: boolean
+  elapsed_ms?: number
+  created?: string
+  stages?: string[]
   source_images?: Material[]
   close_review?: { base: string; note_id?: string; published?: string; judgment_version: string; refs: string[]
     changes: { kind: string; rule: string; before: string; after: string; reason: string; quote: string }[] }
@@ -21,10 +39,13 @@ export interface Reply {
   rules_version?: string
   model?: string
   turn: string; attempt: string; text: string; status: Status; error?: string
-  actions: { id?: string; decision?: string; path?: string; reason?: string; base?: string; version?: string; source?: string; line?: number; risk?: string; name: string; status: Status | "waiting"; result: string }[]
+  actions: { detail?: string; id?: string; decision?: string; path?: string; reason?: string; base?: string; version?: string; source?: string; line?: number; risk?: string; name: string; status: Status | "waiting"; result: string }[]
 }
 export interface Turn { user: UserMessage; reply: Reply }
 interface Api {
+  model_profiles(): Promise<Profiles>
+  update_profile(action: string, values: Partial<Profile> & {key?: string}): Promise<Profiles | {error: string}>
+  run_records(session: string, turn: string): Promise<RunLog[]>
   versions(): Promise<Version[]>
   open_version(id: string): Promise<Snapshot>
   open_source(ref: string): Promise<{material?: Material; line?: number; session?: string; message?: string}>

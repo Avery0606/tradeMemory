@@ -2,6 +2,8 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import ChatMarkdown from './ChatMarkdown.vue'
 import BridgeProbe from './BridgeProbe.vue'
+import RunRecords from './RunRecords.vue'
+import type { Profiles } from './conversations'
 import ModelSettings from './ModelSettings.vue'
 import MaterialCard from './MaterialCard.vue'
 import MaterialViewer from './MaterialViewer.vue'
@@ -9,6 +11,30 @@ import { useConversations, type Turn, type Snapshot, type Version, type Status }
 
 const { views, summaries, active, view, ready, error, failNext, running, choose, create, send, control, importFiles } = useConversations()
 const hasModelSettings = computed(() => ready.value && typeof window.pywebview?.api?.model_settings === 'function')
+const profiles = ref<Profiles>({ active:'', profiles:[] })
+const records = ref<InstanceType<typeof RunRecords>>()
+const profile = computed(() => profiles.value.profiles.find(p => p.id === profiles.value.active))
+const switching = ref(false)
+const levels: Record<string,string> = {off:'关闭',on:'开启',medium:'中',high:'高',xhigh:'Extra',max:'Max'}
+watch(hasModelSettings, async enabled => {
+  if (!enabled) return
+  try { profiles.value = await window.pywebview!.api!.model_profiles() }
+  catch { error.value = '读取模型配置失败' }
+}, {immediate:true})
+async function chooseProfile(event: Event, field: 'id' | 'effort') {
+  const select = event.target as HTMLSelectElement
+  switching.value = true
+  try {
+    const result = await window.pywebview!.api!.update_profile('select', {id:profiles.value.active, [field]:select.value})
+    if ('error' in result) error.value = result.error
+    else profiles.value = result
+  } catch { error.value = '切换模型配置失败' }
+  finally {
+    select.value = profile.value?.[field] ?? ''
+    switching.value = false
+  }
+}
+
 const picker = ref<HTMLInputElement>()
 const viewer = ref<InstanceType<typeof MaterialViewer>>()
 const historyDialog = ref<HTMLDialogElement>()
@@ -133,7 +159,7 @@ watch(() => [view.value?.turns.length, running.value?.reply.text, running.value?
 function onKey(event: KeyboardEvent) {
   if (event.key !== 'Enter' || event.shiftKey || composing || event.isComposing || event.keyCode === 229) return
   event.preventDefault()
-  if (!event.repeat) void send()
+  if (!event.repeat && !switching.value) void send()
 }
 
 const narrow = window.matchMedia('(max-width: 799px)')
@@ -186,7 +212,7 @@ onUnmounted(() => {
       <footer>
         <span class="workspace-label">个人工作区</span>
         <button v-if="hasModelSettings" class="outline" @click="showVersions()" title="查看已保存的交易系统和复盘，或恢复旧版本">版本历史</button>
-        <ModelSettings v-if="hasModelSettings"/>
+        <ModelSettings v-if="hasModelSettings" :profiles="profiles" @changed="profiles=$event" @logs="records?.open(active)"/>
         <BridgeProbe><label v-if="ready" class="simulate"><input v-model="failNext" type="checkbox">模拟下一次请求失败</label></BridgeProbe>
       </footer>
     </aside>
@@ -212,12 +238,21 @@ onUnmounted(() => {
               </div>
             </div>
             <div class="reply" :data-status="t.reply.status">
-              <header><strong>Traderoor</strong></header>
+              <header><strong>Traderoor</strong>
+                <button v-if="hasModelSettings" class="log-link" @click="records?.open(active,t.user.turn)">
+                  {{ t.reply.elapsed_ms != null ? (t.reply.elapsed_ms/1000).toFixed(2)+' s · ' : '' }}{{ t.reply.record_error ? '记录保存异常' : '运行记录' }}
+                </button>
+              </header>
+              <details v-if="t.reply.stages?.length" class="turn-details stages">
+                <summary>处理摘要</summary>
+                <p v-for="(stage,i) in t.reply.stages" :key="i">{{ stage }}</p>
+              </details>
               <details class="turn-details">
                 <summary>{{ t.reply.actions.length ? '工具与来源 · ' + t.reply.actions.length : '本轮来源' }}</summary>
       <ol v-if="t.reply.actions.length" class="actions" :data-turn="t.user.turn">
         <li v-for="action in t.reply.actions" :key="action.id ?? action.name"><strong>{{ action.name }}</strong>
           <small>{{ labels[action.status] }}</small><div>{{ action.path }} {{ action.base }} {{ action.risk ? risks[action.risk] : '' }} {{ action.decision }} {{ action.reason }}</div><div>{{ action.result }}</div>
+          <details v-if="action.detail"><summary>查看结果</summary><pre>{{ action.detail }}</pre></details>
           <button v-if="action.version" @click="showVersions(action.version)">查看版本</button>
           <button v-if="action.source" @click="source(action.source, $event, action.line)">打开原件</button></li>
       </ol>
@@ -268,7 +303,7 @@ onUnmounted(() => {
                 <button class="outline" @click="decide(t, false)">拒绝</button>
               </section>
               <small v-if="t.reply.status !== 'complete'" role="status">{{ t.reply.error || (t.reply.status === 'running' ? (t.reply.approval ? '等待审批' : 'Agent思考中…') : labels[t.reply.status]) }}</small>
-              <button v-if="t.reply.status === 'failed'" class="outline retry" :disabled="!!running || view.busy" @click="control(t, 'retry')">重试本轮</button>
+              <button v-if="t.reply.status === 'failed'" class="outline retry" :disabled="switching || !!running || view.busy" @click="control(t, 'retry')">重试本轮</button>
             </div>
           </article>
         </div>
@@ -292,12 +327,22 @@ onUnmounted(() => {
           <div class="compose-tools">
             <input ref="picker" hidden type="file" multiple accept=".png,.jpg,.jpeg,.txt,.md" @change="picked">
             <button :disabled="!ready" @click="pick">＋ 附件</button>
+            <div v-if="profile" class="profile-bar">
+              <select aria-label="对话模型" :disabled="switching" :value="profile.id" @change="chooseProfile($event,'id')">
+                <option v-for="p in profiles.profiles" :key="p.id" :value="p.id">{{ p.label }}</option>
+              </select>
+              <select v-if="profile.efforts.length" aria-label="思考档位" :disabled="switching" :value="profile.effort" @change="chooseProfile($event,'effort')">
+                <option value="default">思考 · 默认</option>
+                <option v-for="e in profile.efforts" :key="e" :value="e">思考 · {{ levels[e] }}</option>
+              </select>
+            </div>
             <button v-if="running" class="stop outline" :disabled="view.busy" @click="control(running, 'stop')">停止生成</button>
-            <button v-else class="send" :disabled="!view || view.busy || !!view.importing || (!view.draft.trim() && !view.attachments.length)" @click="send">发送 ↑</button>
+            <button v-else class="send" :disabled="switching || !view || view.busy || !!view.importing || (!view.draft.trim() && !view.attachments.length)" @click="send">发送 ↑</button>
           </div>
         </div>
       </div>
     </main>
+    <RunRecords v-if="hasModelSettings" ref="records" :sessions="summaries"/>
     <dialog v-if="hasModelSettings" ref="historyDialog" class="material-viewer" aria-label="文档版本">
       <header><h2>交易系统与复盘的版本历史</h2><button @click="historyDialog?.close()">关闭</button></header>
       <p v-if="!versions.length">工作区还没有已提交的文件。</p>

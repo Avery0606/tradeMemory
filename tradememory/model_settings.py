@@ -1,9 +1,9 @@
 import hashlib
 import json
-import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from uuid import uuid4
+from .workspace_files import put_json
 from threading import RLock
 from urllib.parse import urlsplit, urlunsplit
 
@@ -32,6 +32,10 @@ class ModelConfig:
     base_url: str
     model: str
     key: str = field(repr=False)
+    profile: str = ""
+    effort: str = "default"
+    protocol: str = "default"
+    label: str = ""
 
 
 class ModelSettings:
@@ -44,41 +48,104 @@ class ModelSettings:
         identity = str(self.path.resolve()).casefold() + "\n" + url
         return "TradeMemory/" + hashlib.sha256(identity.encode()).hexdigest()
 
+    def _load(self):
+        data = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
+        if "profiles" in data:
+            return data
+        profiles = []
+        if data.get("base_url"):
+            profiles.append(dict(id="legacy", base_url=endpoint(data["base_url"]), model=data["model"],
+                                 label=data["model"], limit=None, protocol="default", efforts=[], effort="default"))
+        return dict(active="legacy" if profiles else "", profiles=profiles)
+
+    def _account(self, item):
+        suffix = "" if item["id"] == "legacy" else "\n" + item["id"]
+        return self.account(item["base_url"] + suffix)
+
+    def profiles(self):
+        with self.lock:
+            data = self._load()
+            for item in data["profiles"]:
+                item["has_key"] = bool(self.vault.get_password(self._account(item), "api-key"))
+            return data
+
     def config(self):
         with self.lock:
-            data = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
-            raw = data.get("base_url", "")
-            model = data.get("model", "")
-            if not raw:
-                return ModelConfig("", model, "")
-            url = endpoint(raw)
-            key = self.vault.get_password(self.account(url), "api-key")
-            return ModelConfig(url, model, key or "")
+            data = self._load()
+            for item in data["profiles"]:
+                if item["id"] == data["active"]:
+                    key = self.vault.get_password(self._account(item), "api-key")
+                    return ModelConfig(item["base_url"], item["model"], key or "", item["id"],
+                                       item["effort"], item["protocol"], item["label"])
+            return ModelConfig("", "", "")
 
     def save(self, raw, model, key):
-        url = endpoint(raw)
-        if not model.strip():
-            raise ValueError("模型名不能为空。")
         with self.lock:
-            file = NamedTemporaryFile("w", dir=self.path.parent, encoding="utf-8", delete=False)
-            tmp = Path(file.name)
-            account = self.account(url)
-            previous = None
-            replaced_key = False
-            try:
-                with file:
-                    json.dump({"base_url": url, "model": model.strip()}, file)
-                if key.strip():
-                    previous = self.vault.get_password(account, "api-key")
-                    self.vault.set_password(account, "api-key", key.strip())
-                    replaced_key = True
-                os.replace(tmp, self.path)
-            except OSError:
-                if replaced_key:
-                    if previous is None:
-                        self.vault.delete_password(account, "api-key")
-                    else:
-                        self.vault.set_password(account, "api-key", previous)
-                raise
-            finally:
-                tmp.unlink(missing_ok=True)
+            data = self._load()
+            old = next((p for p in data["profiles"] if p["id"] == data["active"]), {})
+            self.update("save", {**old, "id": old.get("id",""), "base_url":raw, "model":model,
+                                 "label":model, "key":key})
+
+    def update(self, action, values):
+        with self.lock:
+            data = self._load()
+            items = data["profiles"]
+            uid = values.get("id")
+            item = next((p for p in items if p["id"] == uid), None)
+            if uid and not item:
+                raise ValueError("配置已删除，请重新选择。")
+            if action == "delete" and item:
+                items.remove(item)
+                if data["active"] == uid:
+                    data["active"] = items[0]["id"] if items else ""
+                put_json(self.path, data)
+                account = self._account(item)
+                if self.vault.get_password(account, "api-key"):
+                    self.vault.delete_password(account, "api-key")
+            elif action == "select" and item:
+                effort = values.get("effort", item["effort"])
+                if effort not in ["default", *item["efforts"]]:
+                    raise ValueError("此配置未启用该思考档位。")
+                item["effort"] = effort
+                data["active"] = uid
+                put_json(self.path, data)
+            elif action == "save":
+                url = endpoint(values["base_url"])
+                model = values["model"].strip()
+                protocol = values.get("protocol", "default")
+                limit = values.get("limit") or None
+                if not model or (limit is not None and (type(limit) is not int or limit < 1)):
+                    raise ValueError("请填写模型名，上下文上限应为正整数。")
+                allowed = {"default": [], "effort": ["off","medium","high","xhigh"],
+                           "thinking": ["off","on"], "deepseek": ["off","high","max"]}
+                efforts = values.get("efforts", [])
+                if protocol not in allowed or any(e not in allowed[protocol] for e in efforts):
+                    raise ValueError("请检查思考参数与支持档位。")
+                if not item:
+                    item = {"id": "legacy" if not items and not self.path.exists() else str(uuid4())}
+                    items.append(item)
+                previous = dict(item)
+                item.update(base_url=url, model=model, label=values.get("label","").strip() or model,
+                            protocol=protocol, limit=limit, efforts=efforts,
+                            effort=item.get("effort") if item.get("effort") in efforts else "default")
+                data["active"] = item["id"]
+                account = self._account(item)
+                key = values.get("key","").strip()
+                old_key = self.vault.get_password(account,"api-key")
+                if key:
+                    self.vault.set_password(account,"api-key",key)
+                try:
+                    put_json(self.path,data)
+                except OSError:
+                    if key and old_key:
+                        self.vault.set_password(account,"api-key",old_key)
+                    elif key:
+                        self.vault.delete_password(account,"api-key")
+                    raise
+                if previous.get("base_url") and previous["base_url"] != url and uid != "legacy":
+                    old_account = self._account(previous)
+                    if self.vault.get_password(old_account,"api-key"):
+                        self.vault.delete_password(old_account,"api-key")
+            else:
+                raise ValueError("未知配置操作。")
+            return self.profiles()

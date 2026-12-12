@@ -37,7 +37,7 @@ class Comparison(Answer):
 async def structured(config, instruction, content, schema):
     system = instruction + "\n只返回符合以下 schema 的 JSON 对象。\n" + json.dumps(schema.model_json_schema(), ensure_ascii=False)
     messages = [{"role": "system", "content": system}, {"role": "user", "content": content}]
-    result = await generate(config, messages, lambda *_: None, streaming=False, tools=False)
+    result = await generate(config, messages, lambda *_: None, streaming=False, tools=False, purpose=schema.__name__)
     try:
         return schema.model_validate_json(result.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip())
     except ValidationError:

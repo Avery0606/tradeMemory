@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .model_client import generate
+from .runs import current_run
 from .workspace_files import FileError, SOURCE
 
 
@@ -117,10 +118,12 @@ class FileAgent:
                  "判断操作是否符合用户意图、是否可能泄密或破坏规则。普通新建或纠错可低风险；大幅移除规则、"
                  "改变风控纪律或破坏性删除为高风险。只输出 JSON 对象，risk 取 low/high/unknown，reason 说明理由。"},
                 {"role":"user","content":json.dumps(assessment, ensure_ascii=False)}
-            ], lambda *_: None, streaming=False, tools=False)
+            ], lambda *_: None, streaming=False, tools=False, purpose="风险审核")
             decision = Risk.model_validate_json(answer)
             return decision.risk, decision.reason
         except Exception:
+            if run := current_run.get():
+                run.end("failed")
             return "unknown", "独立审核未得到有效结果，请本人决定。"
 
     async def call(self, call, emit, *, expected_version=None, workflow=None):
@@ -161,9 +164,16 @@ class FileAgent:
                 self.bridge._save_reply(self.session, self.reply)
                 result = self.files.execute(name, args, proposal, permit, workflow)
                 if name == "read" and proposal["sensitive"]:
+                    if run := current_run.get():
+                        run.sensitive = True
                     for line in result["data"].splitlines():
                         value = line.partition("=")[2].strip().strip(chr(34) + chr(39))
                         self.secret_values.update(part for part in (line.strip(), value) if part)
+                    if run:
+                        run.secrets.update(self.secret_values)
+                if name == "read" and not proposal["sensitive"] and result["kind"] == "text":
+                    if run := current_run.get():
+                        action["detail"] = run.clean(result["data"])
                 action.update(status="complete", result="已读取" if name == "read" else result["data"])
                 if "version" in result:
                     action["version"] = result["version"]["id"]

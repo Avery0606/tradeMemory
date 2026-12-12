@@ -12,6 +12,7 @@ from .file_agent import FileAgent
 from .workspace_files import WorkspaceFiles, SOURCE
 from .model_settings import ModelSettings
 from .sessions import SessionStore
+from .runs import Run, current_run, records
 from .storage import default_data_dir, initialize_data_dir
 
 
@@ -20,6 +21,7 @@ class DesktopBridge(Conversations):
         super().__init__(store)
         self._settings = ModelSettings(store.directory.parent)
         self._workers = {}
+        self._runs = {}
         self._pending = {}
         self._files = WorkspaceFiles(store)
 
@@ -66,7 +68,12 @@ class DesktopBridge(Conversations):
             self._save_reply(session, reply)
             self._pending[card["id"]] = (session, reply["turn"], reply["attempt"], loop, future)
         try:
+            run = current_run.get()
+            if run:
+                run.waiting(True)
             approved = await future
+            if run:
+                run.waiting(False)
             action["status"] = "running"
             return approved
         finally:
@@ -104,6 +111,35 @@ class DesktopBridge(Conversations):
                 if worker:
                     worker[0].call_soon_threadsafe(worker[1].cancel)
 
+    def model_profiles(self):
+        return self._settings.profiles()
+
+    def update_profile(self, action, values):
+        try:
+            return self._settings.update(action, values)
+        except ValueError as exc:
+            return {"error": str(exc)}
+        except Exception:
+            return {"error": "更新失败，请检查配置文件和系统凭据库。"}
+
+    def run_records(self, session, turn):
+        with self._lock:
+            rows = records(self._files, session, turn)
+            for row in rows:
+                if row["status"] == "running" and row["attempt"] not in self._runs:
+                    row.update(status="failed", error="上次运行中断，耗时仅统计到最后一次记录。")
+                    for request in row["requests"]:
+                        if request["status"] == "running":
+                            request["status"] = "failed"
+            return rows
+
+    def _finish(self, session, reply, status):
+        run = self._runs.pop(reply["attempt"], None)
+        if run:
+            run.finish(reply, status)
+            reply["elapsed_ms"] = run.data["total_ms"]
+        super()._finish(session, reply, status)
+
     def model_settings(self):
         config = self._settings.config()
         return {"base_url": config.base_url, "model": config.model, "has_key": bool(config.key)}
@@ -133,12 +169,19 @@ class DesktopBridge(Conversations):
             reply["close_review"] = old["close_review"]
             self._recover_actions(old)
             reply["actions"] = [action for action in old["actions"] if action["status"] == "complete"]
-        reply["model"] = "模型回复"
         self._active[session] = reply
-        Thread(target=lambda: asyncio.run(self._run(session, reply, fail)), daemon=True).start()
+        try:
+            config = self._settings.config()
+        except Exception:
+            reply["error"] = "读取模型配置失败，请检查设置和系统凭据库。"
+            self._finish(session, reply, "failed")
+            return deepcopy(reply)
+        reply["model"] = config.model or "模型回复"
+        self._runs[reply["attempt"]] = Run(self._files, session, reply, config, self._lock)
+        Thread(target=lambda: asyncio.run(self._run(session, reply, fail, config)), daemon=True).start()
         return deepcopy(reply)
 
-    async def _run(self, session, reply, fail):
+    async def _run(self, session, reply, fail, config):
         attempt = reply["attempt"]
 
         def emit(event, data):
@@ -160,7 +203,7 @@ class DesktopBridge(Conversations):
                 if self._active.get(session) is not reply:
                     return
                 self._workers[attempt] = (asyncio.get_running_loop(), asyncio.current_task())
-            config = self._settings.config()
+                current_run.set(self._runs[attempt])
             turns = self.get_session(session)["turns"]
             with self._lock:
                 reply["model"] = config.model or "模型回复"
@@ -178,6 +221,11 @@ class DesktopBridge(Conversations):
                 await compare(agent, prior, emit)
             else:
                 messages = history(turns, reply["turn"], self._materials)
+                run = current_run.get()
+                if reply.get("rules_version"):
+                    run.stage(f"交易系统 · {reply['rules_version']}")
+                if user.get("attachments"):
+                    run.stage(f"已加载 {len(user['attachments'])} 个附件")
                 answer = await generate(config, messages, emit, file_agent=agent)
                 images = agent.reply_images(answer)
                 with self._lock:
