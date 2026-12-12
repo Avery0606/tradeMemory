@@ -6,6 +6,7 @@ from io import BytesIO
 from urllib.parse import urlsplit
 
 from .runs import current_run
+from .context import ContextOverflow, fit
 
 import httpx
 import openai
@@ -17,14 +18,32 @@ class ModelError(Exception):
     """A message safe to display in the workspace."""
 
 
+def recovery_reason(exc):
+    if isinstance(exc, ContextOverflow):
+        return "context"
+    if isinstance(exc, openai.APIStatusError):
+        body = str(exc).lower()
+        if exc.status_code == 402 or any(code in body for code in (
+                "insufficient_quota", "insufficient_balance", "insufficient balance", "balance_not_enough",
+                "credit balance is too low", "余额不足", "quota_exceeded", "insufficient credits")):
+            return "balance"
+        if any(code in body for code in ("context_length", "context length", "context window",
+                "maximum context", "too many tokens", "context_overflow", "上下文长度", "input_too_long")):
+            return "context"
+
+
 def public_error(exc):
+    if isinstance(exc, ContextOverflow):
+        return str(exc)
+    if recovery_reason(exc) == "balance":
+        return f"账户余额或额度不足（HTTP {exc.status_code}），请充值或切换模型后重试本轮。"
+    if recovery_reason(exc) == "context":
+        return "请求超出模型上下文长度，请缩短输入、减少附件或切换模型。"
     if isinstance(exc, ModelError):
         return str(exc)
     if isinstance(exc, (openai.APITimeoutError, httpx.TimeoutException)):
         return "请求超时，请重试。"
     if isinstance(exc, openai.APIStatusError):
-        if any(word in str(exc).lower() for word in ("context_length", "context length", "context window", "maximum context", "too many tokens")):
-            return "请求超出模型上下文长度，请缩短输入或切换模型。"
         if exc.status_code in (400,422) and any(x in str(exc).lower() for x in ("reasoning_effort", "thinking", "reasoning effort")):
             return "端点拒绝当前思考参数，请切回默认档位或检查模型配置。"
         descriptions = {400: "端点拒绝了请求内容或此项能力", 401: "API Key 鉴权失败",
@@ -67,6 +86,7 @@ def history(turns, target, materials):
             text = user["text"] or "、".join(f["name"] for f in user.get("attachments", []))
             messages.extend([{"role": "user", "content": text}, {"role": "assistant", "content": reply["text"]}])
             if run := current_run.get():
+                run.history_ids.append(dict(message=user.get("id", user["turn"]), attempt=reply.get("attempt")))
                 run.mark(messages[-2], user)
                 run.mark(messages[-1], reply)
     raise ModelError("找不到本轮消息。")
@@ -100,20 +120,22 @@ async def generate(config, messages, emit, *, streaming=True, tools=True, max_ro
         for step in range(max_rounds + 1):
             await asyncio.sleep(0)
             request = [{"role": "system", "content": file_agent.prompt()}, *messages] if file_agent else messages
+            request, budget = fit(request, options.get("tools", []), config.limit,
+                                  run.history_ids if run and file_agent else [])
             if run:
-                run.begin(purpose, request)
+                run.begin(purpose, request, budget)
             try:
                 response = await client.chat.completions.create(model=config.model, messages=request,
                                                                stream=streaming, **options)
             except openai.APIStatusError as exc:
-                if (exc.status_code not in (400, 422) or "stream_options" not in options
+                if (recovery_reason(exc) or exc.status_code not in (400, 422) or "stream_options" not in options
                         or "stream_options" not in str(exc).lower()):
                     raise
                 options.pop("stream_options")
                 if run:
                     run.end("failed")
                     run.stage("端点不支持流式用量参数，已移除此参数重试")
-                    run.begin(purpose, request)
+                    run.begin(purpose, request, budget)
                 response = await client.chat.completions.create(model=config.model, messages=request,
                                                                stream=streaming, **options)
             summary = ""

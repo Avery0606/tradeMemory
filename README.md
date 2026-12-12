@@ -4,7 +4,7 @@
 
 ## 使用 Windows 首版
 
-需要 Windows x64 和 Microsoft Edge WebView2 Runtime。双击 `dist/TradeMemory-0.1.2-x64.msi` 安装到当前用户，从开始菜单打开 TradeMemory；也可以直接运行同目录中的便携版 `TradeMemory.exe`。首次启动在侧栏“模型设置”填写端点、模型名和 API Key。会话、截图和文档默认保存在 `%LOCALAPPDATA%\TradeMemory`，安装和卸载仅管理程序文件与快捷方式。
+需要 Windows x64 和 Microsoft Edge WebView2 Runtime。双击 `dist/TradeMemory-0.1.3-x64.msi` 安装到当前用户，从开始菜单打开 TradeMemory；也可以直接运行同目录中的便携版 `TradeMemory.exe`。首次启动在侧栏“模型设置”填写端点、模型名和 API Key。会话、截图和文档默认保存在 `%LOCALAPPDATA%\TradeMemory`，安装和卸载仅管理程序文件与快捷方式。
 
 ## 从源码运行
 
@@ -23,6 +23,12 @@ npm --prefix web run build
 在侧栏“模型设置”填写 OpenAI 兼容的 Base URL、模型名和 API Key，可分别测试文本、图片和工具调用。可以为不同配置分别填写显示名、上下文上限和支持的思考参数。Key 按工作区、配置和端点存入 Windows 凭据管理器。旧配置首次修改时自动迁移。
 
 在输入框下方选择模型。选择会保存在当前工作区，影响后续发送和重试，正在进行的请求继续使用原配置。只有在设置中选择思考参数并勾选支持的档位后，输入区才显示档位选择器。请按服务商实际能力配置，旧版 DeepSeek 官方端点沿用默认关闭思考的行为。
+
+输入框显示当前会话所选模型上次请求的实际输入 token 和配置上限，草稿、附件和工具结果单独估算。未配置上限时不做本地压缩。配置上限后，发送前按文本 UTF-8 字节数约除以 3、每张图约 1024 token 估算，预留 15% 的回复空间，最多预留 4096 token。具体用量以端点返回值为准。
+
+空间不足时，应用在本地摘录较早的完整轮次，优先保留最近对话。摘录可能省略细节，可在运行记录中查看实际发送的内容和原始消息 ID。生效规则、本轮输入和本轮工具配对保留完整。上限仍不足或账户额度不足时，原轮保留，空白输入框会恢复原草稿和附件。修改后发送会新开一轮，点击“重试本轮”沿用原消息和当前选择的模型。
+
+将鼠标移到侧栏会话上，点击删除图标可预览受影响的文档。确认会终止当前生成和待审操作，删除会话与运行记录。已发布文档及其历史版本引用的原始消息保存在 `.trade-state/evidence`，可从版本历史查看。工作区附件原件独立保存，删除对话不会清理这些文件。
 
 点击回复右上角或模型设置里的“运行记录”，按会话、轮次和尝试查看消息、请求用时、审批等待及 token。生成耗时为各次模型请求用时之和，含网络等待。未返回的用量显示未知。聊天中的处理摘要只展示实际阶段和端点公开的摘要。运行记录保存在工作区 `.trade-state/runs`，包含交易规则、消息和工具结果等本地明文。图片使用资料引用，凭据和敏感读取正文做脱敏处理。复制 JSON 分享前请复查内容。
 
@@ -47,6 +53,8 @@ npm --prefix web run build
 - **联调验收**　构建前端后运行 `.\.venv\Scripts\python.exe scripts/check_desktop.py`。脚本打开实际桌面窗口，验证两次通信、长内容滚动和侧栏收折，然后关闭窗口。
 - **会话验收**　运行 `.\.venv\Scripts\python.exe scripts/check_conversations.py`，脚本用同一个临时工作区启动三次桌面应用，按编号输出第二章的验证结果。手动体验重试时，在侧栏“连接诊断”中勾选“模拟下一次请求失败”，再发送文本。
 - **附件验收**　运行 `.\.venv\Scripts\python.exe scripts/check_materials.py`，检查选择文件、拖入、粘贴、附件草稿和原件回读。打开回复的“工具与来源”，可定位原始消息；文本附件的示例引用指向最后一个非空行，也可在查看器输入其他行号。
+- **会话和上下文验收**　运行 `scripts/check_remaining.py` 验证删除预览、引用保留、撤销审批、用量指示、压缩、失败与重试。
+
 - **运行记录与多模型验收**　运行 `scripts/check_observability.py` 检查旧配置迁移、同一端点的凭据隔离、发送中切换、档位请求、计时及用量统计。
 
 - **模型验收**　运行 `.\.venv\Scripts\python.exe scripts/check_model_protocol.py` 在本机验证协议、异常和取消。运行 `.\.venv\Scripts\python.exe scripts/check_live_model.py` 会向默认工作区模型设置中的真实端点发送合成消息和测试图，使用临时工作区验证重启续聊、工具调用及失败重试。
@@ -61,7 +69,7 @@ npm --prefix web run build
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -e ".[release]"
 .\.venv\Scripts\python.exe packaging/build_windows.py
-.\.venv\Scripts\python.exe scripts/check_release.py dist/TradeMemory-0.1.2-x64.msi
+.\.venv\Scripts\python.exe scripts/check_release.py dist/TradeMemory-0.1.3-x64.msi
 ```
 
 验收脚本从 MSI 提取程序，在临时工作区通过真实窗口验证首次和再次使用。加 `--install` 会在本机尚未安装同一产品时，临时执行当前用户安装，验证开始菜单入口并卸载。桌面进程仅保留 Windows 系统目录的 PATH。模型协议由本机受控端点提供。真实模型的收盘复盘可单独用 `scripts/check_close_reviews.py --live` 验证。

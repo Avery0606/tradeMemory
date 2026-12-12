@@ -30,6 +30,7 @@ class Run:
         self.lock = lock
         self.reply = reply
         self.origins = {}
+        self.history_ids = []
         self.files = files
         self.path = f"runs/{UUID(session)}/{UUID(reply['turn'])}/{UUID(reply['attempt'])}.json"
         self.start = perf_counter_ns()
@@ -75,7 +76,7 @@ class Run:
             self.reply["record_error"] = True
 
     @while_active
-    def begin(self, kind, messages):
+    def begin(self, kind, messages, budget):
         self.partial.clear()
         now = timestamp()
         rows = []
@@ -92,7 +93,13 @@ class Run:
             rows.append(row)
         label = {"Assessment":"截图核对", "Comparison":"历史对照", "CloseNote":"收盘复盘"}.get(kind, kind)
         self.stage(f"第 {len(self.data['requests']) + 1} 次请求 · {label} · {len(rows)} 条消息")
-        self.request = dict(id=str(uuid4()), kind=kind, created=now, messages=rows, first_ms=None,
+        if budget.get("sources"):
+            self.stage(f"已压缩较早的 {len(budget['sources'])} 轮对话，原文保留在会话中")
+        if kind != "风险审核":
+            self.reply["context"] = dict(profile=self.data["profile_id"], model=self.data["model"],
+                                         created=now, prompt=None, tools=budget["tool_estimate"],
+                                         compressed=len(budget.get("sources", [])))
+        self.request = dict(budget=self.clean(budget), id=str(uuid4()), kind=kind, created=now, messages=rows, first_ms=None,
                             usage=None, status="running")
         self.data["requests"].append(self.request)
         self.save()
@@ -103,6 +110,8 @@ class Run:
         usage = getattr(response, "usage", None)
         if usage:
             self.request["usage"] = self.clean(usage.model_dump(exclude_none=True))
+            if self.request["kind"] != "风险审核":
+                self.reply["context"]["prompt"] = usage.prompt_tokens
 
     @while_active
     def fragment(self, text):

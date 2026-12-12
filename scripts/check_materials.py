@@ -147,10 +147,10 @@ class MaterialCheck(DesktopCheck):
         self.cdp("Input.dispatchMouseEvent", type="mouseReleased", x=x+50, y=y+40, button="left")
         self.wait("document.querySelector('.original-image img').style.transform!==beforePan")
         self.key("Escape", 27)
-        self.wait("!document.querySelector('dialog').open && document.activeElement.matches('.open-material')")
+        self.wait("!document.querySelector('dialog[open]') && document.activeElement.matches('.open-material')")
         self.click(button)
-        self.click("dialog header button")
-        self.wait("!document.querySelector('dialog').open && document.activeElement.matches('.open-material')")
+        self.click("dialog[open] header button")
+        self.wait("!document.querySelector('dialog[open]') && document.activeElement.matches('.open-material')")
         print("028 original image ratio, Escape, close button and focus restoration")
 
         self.select(a)
@@ -158,7 +158,7 @@ class MaterialCheck(DesktopCheck):
         self.click(f'.source-link[data-material="{txt}"]')
         self.wait("document.querySelector('mark')?.dataset.line === '3' && document.querySelector('mark').textContent === '相同片段'")
         self.wait("document.querySelector('mark').previousElementSibling.textContent.includes('相同片段')")
-        self.click("dialog header button")
+        self.click("dialog[open] header button")
         for child in ("first-child", "last-child"):
             message_id = self.js(f"document.querySelector('article:{child} .message-source').id")
             self.click(f"article:{child} .turn-details summary")

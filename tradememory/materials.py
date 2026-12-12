@@ -9,6 +9,8 @@ from uuid import UUID, uuid4
 
 from PIL import Image, ImageOps
 
+from .context import estimate
+
 
 def decode_text(data: bytes) -> str:
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
@@ -46,7 +48,7 @@ class MaterialStore:
                         thumb.convert("RGBA").save(folder / "thumb.png")
                 except (OSError, Image.DecompressionBombError) as error:
                     raise ValueError("图片损坏或无法解码") from error
-                info.update(kind="image", mime="image/png" if suffix == ".png" else "image/jpeg")
+                info.update(kind="image", estimated=1024, mime="image/png" if suffix == ".png" else "image/jpeg")
             else:
                 try:
                     text = decode_text(data)
@@ -55,7 +57,7 @@ class MaterialStore:
                 # The sample reference points at the last nonblank line of the original.
                 lines = text.splitlines()
                 line = next((i for i in range(len(lines), 0, -1) if lines[i - 1].strip()), 1)
-                info.update(kind="text", line=line, excerpt=lines[line - 1].strip()[:80] if lines else "")
+                info.update(kind="text", estimated=estimate(text), line=line, excerpt=lines[line - 1].strip()[:80] if lines else "")
             (folder / "info.json").write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
             folder.rename(self.directory / material_id)
         return info

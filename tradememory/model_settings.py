@@ -36,6 +36,7 @@ class ModelConfig:
     effort: str = "default"
     protocol: str = "default"
     label: str = ""
+    limit: int | None = None
 
 
 class ModelSettings:
@@ -76,7 +77,7 @@ class ModelSettings:
                 if item["id"] == data["active"]:
                     key = self.vault.get_password(self._account(item), "api-key")
                     return ModelConfig(item["base_url"], item["model"], key or "", item["id"],
-                                       item["effort"], item["protocol"], item["label"])
+                                       item["effort"], item["protocol"], item["label"], item.get("limit"))
             return ModelConfig("", "", "")
 
     def save(self, raw, model, key):
@@ -113,7 +114,9 @@ class ModelSettings:
                 url = endpoint(values["base_url"])
                 model = values["model"].strip()
                 protocol = values.get("protocol", "default")
-                limit = values.get("limit") or None
+                limit = values.get("limit")
+                if limit == "":
+                    limit = None
                 if not model or (limit is not None and (type(limit) is not int or limit < 1)):
                     raise ValueError("请填写模型名，上下文上限应为正整数。")
                 allowed = {"default": [], "effort": ["off","medium","high","xhigh"],

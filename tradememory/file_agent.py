@@ -7,7 +7,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .model_client import generate
+from .context import estimate
+from .model_client import generate, recovery_reason
 from .runs import current_run
 from .workspace_files import FileError, SOURCE
 
@@ -67,10 +68,21 @@ class FileAgent:
         self.inventory = []
         for item in turns:
             msg = item["user"]
+            start = len(self.inventory)
             self.inventory.append(f"message:{session}/{msg['turn']}")
             self.known_materials.update(f["id"] for f in msg.get("attachments", []))
             self.inventory.extend(f"material:{f['id']} {f['name']}" for f in msg.get("attachments", []))
             if msg["turn"] == user["turn"]:
+                if config.limit and estimate(self.inventory) > config.limit // 8:
+                    # Do not let thousands of historical UUIDs crowd out the active rules.
+                    newest = self.inventory[start:]
+                    available = config.limit // 8 - estimate(newest)
+                    for item in reversed(self.inventory[:start]):
+                        available -= estimate(item) + 2
+                        if available < 0:
+                            break
+                        newest.insert(0, item)
+                    self.inventory = ["（较早的来源索引已省略）", *newest]
                 break
 
     def prompt(self):
@@ -121,7 +133,9 @@ class FileAgent:
             ], lambda *_: None, streaming=False, tools=False, purpose="风险审核")
             decision = Risk.model_validate_json(answer)
             return decision.risk, decision.reason
-        except Exception:
+        except Exception as exc:
+            if recovery_reason(exc):
+                raise
             if run := current_run.get():
                 run.end("failed")
             return "unknown", "独立审核未得到有效结果，请本人决定。"

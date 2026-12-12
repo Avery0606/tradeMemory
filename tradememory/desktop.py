@@ -5,13 +5,14 @@ from threading import Thread
 
 import webview
 from .conversations import Conversations, SampleConversations, new_reply
-from .model_client import ModelError, generate, history, probe, public_error
+from .model_client import ModelError, generate, history, probe, public_error, recovery_reason
 from .close_review import close_trade
 from .judgments import assess, compare, route
 from .file_agent import FileAgent
 from .workspace_files import WorkspaceFiles, SOURCE
 from .model_settings import ModelSettings
 from .sessions import SessionStore
+from .deletion import impact, remove
 from .runs import Run, current_run, records
 from .storage import default_data_dir, initialize_data_dir
 
@@ -42,6 +43,8 @@ class DesktopBridge(Conversations):
     def open_source(self, ref):
         with self._store.transaction():
             source = self._files.source(ref, content=False)
+            if source.get("archived"):
+                source["evidence"] = source["data"]
             source.pop("data", None)
             return source
 
@@ -111,6 +114,33 @@ class DesktopBridge(Conversations):
                 if worker:
                     worker[0].call_soon_threadsafe(worker[1].cancel)
 
+    def deletion_preview(self, session):
+        with self._lock, self._store.transaction():
+            return impact(self._files, session, self._active.get(session))[0]
+
+    def delete_session(self, session, revision):
+        with self._lock:
+            active = self._active.get(session)
+            with self._store.transaction():
+                info, retained = impact(self._files, session, active)
+                if info is None:
+                    return {"deleted": True}
+                if info["id"] != session or revision != info["revision"]:
+                    return {"error": "会话或引用已变化，请重新确认删除范围。"}
+                if active:
+                    permit = active.pop("approval", {}).get("id")
+                    self._pending.pop(permit, None)
+                    worker = self._workers.get(active["attempt"])
+                    if worker:
+                        loop, task = worker
+                        loop.call_soon_threadsafe(task.cancel)
+                    self._active.pop(session)
+                    active["status"] = "stopped"
+                    run = self._runs.pop(active["attempt"], None)
+                    if run:
+                        run.finish(active, "stopped")
+                return remove(self._files, session, retained)
+
     def model_profiles(self):
         return self._settings.profiles()
 
@@ -124,6 +154,8 @@ class DesktopBridge(Conversations):
 
     def run_records(self, session, turn):
         with self._lock:
+            if not self._store.path(session).exists():
+                return []
             rows = records(self._files, session, turn)
             for row in rows:
                 if row["status"] == "running" and row["attempt"] not in self._runs:
@@ -239,6 +271,8 @@ class DesktopBridge(Conversations):
             with self._lock:
                 if self._active.get(session) is reply:
                     reply["error"] = public_error(exc)
+                    if reason := recovery_reason(exc):
+                        reply["recovery"] = reason
         finally:
             with self._lock:
                 self._workers.pop(attempt, None)

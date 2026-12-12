@@ -180,3 +180,15 @@ button:enabled:active { transform: translateY(1px); }
 .model-settings .profile-bar label { display:flex; align-items:center }
 .log-link { font-size:12px; color:var(--muted); margin-left:8px }
 .turn-details pre, .stages p { white-space:pre-wrap; overflow-wrap:anywhere; max-height:32vh; overflow:auto }
+
+.thread-row { display:flex; align-items:center; position:relative }
+.thread-row .thread { padding-right:34px }
+.delete-thread { position:absolute; right:3px; padding:6px; color:var(--muted); display:grid; opacity:0 }
+.thread-row:hover .delete-thread, .thread-row:focus-within .delete-thread { opacity:1 }
+@media (hover:none) { .delete-thread { opacity:1 } }
+.delete-thread:hover { color:var(--accent) }
+.delete-confirm { max-width:440px; overflow-wrap:anywhere; font-size:14px }
+.delete-confirm p { margin-top:12px }
+.delete-confirm footer { display:flex; justify-content:flex-end; gap:12px; margin-top:22px }
+.confirm-delete { color:white; background:var(--accent); border-radius:6px; padding:6px 12px }
+.context-meter { display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; margin:4px 6px }

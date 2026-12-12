@@ -160,7 +160,14 @@ class WorkspaceFiles:
             return {"stamp": self.file_stamp(original), "material": info, "line": selected, "kind": info["kind"], "data": data}
         if locator:
             raise FileError("消息按消息 ID 定位。")
-        self.safe(f"sessions/{UUID(session)}.jsonl")
+        if not self.safe(f"sessions/{UUID(session)}.jsonl").exists():
+            archive = self.internal(f"evidence/{UUID(session)}.json")
+            if archive.is_file():
+                row = json.loads(archive.read_text(encoding="utf-8")).get(mid)
+                if row:
+                    return {"session": session, "message": mid, "kind": "text",
+                            "data": row["text"], "archived": True, "attachments": row.get("attachments", [])}
+            raise FileError("引用的消息不存在。")
         for row in self.store.read(session)[1:]:
             if row["role"] == "user" and row.get("id", row["turn"]) == mid:
                 return {"session": session, "message": mid, "kind": "text", "data": row["text"]}

@@ -2,7 +2,12 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 
 export type Status = 'running' | 'complete' | 'failed' | 'stopped'
 interface Summary { id: string; title: string; updated: string }
+export interface Deletion {
+  id:string; title:string; turns:number; documents:string[]; references:number; materials:number
+  cited:number; running:boolean; waiting:boolean; revision:string
+}
 export interface Material {
+  estimated?: number
   id: string; name: string; path: string; kind: 'text' | 'image'; line?: number; excerpt?: string
 }
 interface UserMessage { created?: string; id?: string; turn: string; text: string; attachments?: Material[] }
@@ -15,6 +20,7 @@ export interface Profile {
 }
 export interface Profiles { active: string; profiles: Profile[] }
 export interface RequestLog {
+  budget?: {estimated:number; reserve:number; limit?:number; summary?:string; sources?:{message:string; attempt:string}[]}
   id: string; kind: string; created: string; duration_ms?: number; first_ms?: number; status: string
   usage?: Record<string, any>; messages: {role: string; created: string; content: unknown; tool_calls?: unknown; tool_call_id?: string}[]
 }
@@ -24,6 +30,8 @@ export interface RunLog {
   error?: string; actions: {id:string; name:string; status:string; result:string}[]; usage?: Record<string,number>
 }
 export interface Reply {
+  context?: { profile:string; model:string; created:string; prompt:number|null; tools:number; compressed:number }
+  recovery?: 'context' | 'balance'
   record_error?: boolean
   elapsed_ms?: number
   created?: string
@@ -43,12 +51,14 @@ export interface Reply {
 }
 export interface Turn { user: UserMessage; reply: Reply }
 interface Api {
+  deletion_preview(session:string): Promise<Deletion | null>
+  delete_session(session:string, revision:string): Promise<{deleted?:boolean; cleanup_pending?:boolean; error?:string}>
   model_profiles(): Promise<Profiles>
   update_profile(action: string, values: Partial<Profile> & {key?: string}): Promise<Profiles | {error: string}>
   run_records(session: string, turn: string): Promise<RunLog[]>
   versions(): Promise<Version[]>
   open_version(id: string): Promise<Snapshot>
-  open_source(ref: string): Promise<{material?: Material; line?: number; session?: string; message?: string}>
+  open_source(ref: string): Promise<{evidence?:string; attachments?:Material[]; material?: Material; line?: number; session?: string; message?: string}>
   approval_mode(mode?: string): Promise<string>
   decide_file(id: string, turn: string, attempt: string, permit: string, approved: boolean): Promise<{error?: string}>
   model_settings(): Promise<ModelSettings>
@@ -71,7 +81,7 @@ declare global {
 }
 
 interface SessionView {
-  turns: Turn[]; draft: string; selected: string; busy: boolean
+  restored?: string; turns: Turn[]; draft: string; selected: string; busy: boolean
   attachments: Material[]; importing: number; importErrors: string[]
 }
 
@@ -96,6 +106,7 @@ export function useConversations() {
   const selected = computed(() => view.value?.turns.find(t => t.user.turn === view.value.selected))
   const api = () => window.pywebview!.api!
   const polling = new Set<string>()
+  const removing = new Set<string>()
   let closed = false
   let initializing = false
   let selection = 0
@@ -109,6 +120,14 @@ export function useConversations() {
       .sort((a, b) => b.updated.localeCompare(a.updated))
   }
 
+  function recoverDraft(id:string, turn:Turn) {
+    const state = views[id]
+    if (!state || !turn.reply.recovery || state.draft || state.importing || state.attachments.length) return
+    state.draft = turn.user.text
+    state.attachments = [...(turn.user.attachments ?? [])]
+    state.restored = turn.user.turn
+  }
+
   async function poll(id: string, turn: Turn) {
     const attempt = turn.reply.attempt
     if (polling.has(attempt)) return
@@ -116,12 +135,13 @@ export function useConversations() {
     try {
       while (!closed && turn.reply.status === 'running' && turn.reply.attempt === attempt) {
         await new Promise(resolve => setTimeout(resolve, 120))
-        if (closed || turn.reply.status !== 'running' || turn.reply.attempt !== attempt) break
+        if (closed || !views[id] || turn.reply.status !== 'running' || turn.reply.attempt !== attempt) break
         const reply = await api().reply_state(id, turn.user.turn)
         if (turn.reply.status === 'running' && turn.reply.attempt === attempt) turn.reply = reply
       }
+      recoverDraft(id, turn)
     } catch (e) {
-      report(e)
+      if (views[id] && !removing.has(id)) report(e)
     } finally {
       polling.delete(attempt)
     }
@@ -140,6 +160,7 @@ export function useConversations() {
     try {
       if (!views[id]) {
         const { turns } = await api().get_session(id)
+        if (!summaries.value.some(s => s.id === id)) return
         if (!views[id]) cache(id, turns)
       }
       if (request === selection) active.value = id
@@ -154,6 +175,23 @@ export function useConversations() {
       cache(summary.id, [])
       if (request === selection) active.value = summary.id
     } catch (e) { report(e) }
+  }
+
+  async function removeSession(info: Deletion) {
+    const id = info.id
+    removing.add(id)
+    const response = await api().delete_session(id, info.revision).finally(() => removing.delete(id))
+    if (!response.deleted) throw new Error(response.error || '删除对话失败')
+    const index = summaries.value.findIndex(s => s.id === id)
+    summaries.value = summaries.value.filter(s => s.id !== id)
+    if (active.value === id) {
+      const next = summaries.value[index] ?? summaries.value.at(-1)
+      active.value = ''
+      if (next) await choose(next.id)
+      else await create()
+    }
+    delete views[id]
+    if (response.cleanup_pending) error.value = '会话已删除，部分运行记录未能清理。'
   }
 
   async function initialize() {
@@ -194,6 +232,7 @@ export function useConversations() {
     state.attachments = []
     state.busy = true
     state.draft = ''
+    state.restored = undefined
     failNext.value = false
     try {
       const { summary, user, reply } = await api().send(id, text, fail, attachments.map(m => m.id), false)
@@ -217,8 +256,15 @@ export function useConversations() {
       turn.reply = action === 'stop'
         ? await api().stop(id, turn.user.turn, turn.reply.attempt)
         : await api().retry(id, turn.user.turn)
+      if (action === 'retry' && state.restored === turn.user.turn && state.draft === turn.user.text &&
+          state.attachments.map(f => f.id).join() === (turn.user.attachments ?? []).map(f => f.id).join()) {
+        state.draft = ''
+        state.attachments = []
+        state.restored = undefined
+      }
       state.selected = turn.user.turn
       if (turn.reply.status === 'running') void poll(id, turn)
+      else recoverDraft(id, turn)
     } catch (e) { report(e) }
     finally { state.busy = false }
   }
@@ -231,5 +277,5 @@ export function useConversations() {
     closed = true
     window.removeEventListener('pywebviewready', initialize)
   })
-  return { views, summaries, active, view, ready, error, failNext, running, selected, choose, create, send, control, importFiles }
+  return { removeSession, views, summaries, active, view, ready, error, failNext, running, selected, choose, create, send, control, importFiles }
 }

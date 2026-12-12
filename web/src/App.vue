@@ -3,17 +3,58 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import ChatMarkdown from './ChatMarkdown.vue'
 import BridgeProbe from './BridgeProbe.vue'
 import RunRecords from './RunRecords.vue'
-import type { Profiles } from './conversations'
+import type { Profiles, Deletion, Material } from './conversations'
 import ModelSettings from './ModelSettings.vue'
 import MaterialCard from './MaterialCard.vue'
 import MaterialViewer from './MaterialViewer.vue'
 import { useConversations, type Turn, type Snapshot, type Version, type Status } from './conversations'
 
-const { views, summaries, active, view, ready, error, failNext, running, choose, create, send, control, importFiles } = useConversations()
+const { removeSession, views, summaries, active, view, ready, error, failNext, running, choose, create, send, control, importFiles } = useConversations()
 const hasModelSettings = computed(() => ready.value && typeof window.pywebview?.api?.model_settings === 'function')
 const profiles = ref<Profiles>({ active:'', profiles:[] })
 const records = ref<InstanceType<typeof RunRecords>>()
 const profile = computed(() => profiles.value.profiles.find(p => p.id === profiles.value.active))
+const lastContext = computed(() => view.value?.turns
+  .map(t => t.reply.context)
+  .filter(c => c && c.profile === profile.value?.id && c.model === profile.value?.model)
+  .sort((a,b) => b!.created.localeCompare(a!.created))[0])
+const percentage = computed(() => {
+  const count = lastContext.value?.prompt
+  const limit = profile.value?.limit
+  return count == null || !limit ? '' : ' · ' + (100 * count / limit).toFixed(1) + '%'
+})
+const draftEstimate = computed(() => Math.ceil(new TextEncoder().encode(view.value?.draft ?? '').length / 3))
+const attachmentEstimate = computed(() => {
+  const files = view.value?.attachments ?? []
+  return files.some(f => f.estimated == null) ? '未知' : files.reduce((total,f) => total + f.estimated!, 0)
+})
+const deletion = ref<Deletion>()
+const deleteDialog = ref<HTMLDialogElement>()
+const deleting = ref(false)
+const deleteError = ref('')
+const archive = ref<{ evidence?:string; attachments?:Material[] }>()
+const archiveDialog = ref<HTMLDialogElement>()
+async function previewDelete(id:string) {
+  try {
+    const info = await window.pywebview!.api!.deletion_preview(id)
+    if (!info) throw new Error()
+    deletion.value = info
+    deleteError.value = ''
+    deleteDialog.value?.showModal()
+  } catch { error.value = '无法核对会话及引用，未删除对话。' }
+}
+async function confirmDelete() {
+  const info = deletion.value
+  if (!info || deleting.value) return
+  deleting.value = true
+  try {
+    await removeSession(info)
+    positions.delete(info.id)
+    deleteDialog.value?.close()
+    deletion.value = undefined
+  } catch (e) { deleteError.value = e instanceof Error ? e.message : '删除失败，请检查工作区后重试。' }
+  finally { deleting.value = false }
+}
 const switching = ref(false)
 const levels: Record<string,string> = {off:'关闭',on:'开启',medium:'中',high:'高',xhigh:'Extra',max:'Max'}
 watch(hasModelSettings, async enabled => {
@@ -66,7 +107,10 @@ async function source(ref: string, event: MouseEvent, line?: number) {
   try {
     const item = await window.pywebview!.api!.open_source(ref)
     if (item.material) await viewer.value?.open(item.material, origin, line ?? item.line)
-    else if (item.session && item.message) {
+    else if (item.evidence !== undefined) {
+      archive.value = item
+      archiveDialog.value?.showModal()
+    } else if (item.session && item.message) {
       historyDialog.value?.close()
       await choose(item.session)
       await locateMessage(item.message)
@@ -206,8 +250,16 @@ onUnmounted(() => {
       <button class="new-chat outline" :disabled="!ready" @click="create">＋ 新对话</button>
       <div class="nav-label">最近会话</div>
       <nav aria-label="会话历史">
-        <button v-for="s in summaries" :key="s.id" class="thread" :data-session="s.id"
+        <div v-for="s in summaries" :key="s.id" class="thread-row">
+          <button class="thread" :data-session="s.id"
           :aria-current="s.id === active ? 'page' : undefined" :title="s.title" @click="choose(s.id)">{{ s.title }} <small v-if="views[s.id]?.turns.some(t => t.reply.approval)">等待审批</small></button>
+          <button v-if="hasModelSettings" class="delete-thread" :disabled="views[s.id]?.busy" title="删除对话"
+            :aria-label="'删除对话 ' + s.title" @click="previewDelete(s.id)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>
+            </svg>
+          </button>
+        </div>
       </nav>
       <footer>
         <span class="workspace-label">个人工作区</span>
@@ -324,6 +376,11 @@ onUnmounted(() => {
             placeholder="发一张行情截图，或说说这笔交易" @keydown="onKey"
             @compositionstart="composing = true" @compositionend="composing = false"></textarea>
           <textarea v-else id="draft" rows="2" aria-label="消息" readonly placeholder="在桌面窗口中开始对话"></textarea>
+          <div v-if="profile" class="context-meter">
+            <span>上下文 · 上次输入 {{ lastContext?.prompt ?? '未知' }} / {{ profile.limit ?? '未知' }} tokens{{ percentage }}</span>
+            <span title="按文本字节数估算，每张图暂按 1024 tokens 估算。工具结果来自上次请求，已计入实际输入。">估算 · 草稿 {{ draftEstimate }}　附件 {{ attachmentEstimate }}　上次工具 {{ lastContext?.tools ?? '未知' }}</span>
+            <span v-if="lastContext?.compressed">已压缩 {{ lastContext.compressed }} 轮</span>
+          </div>
           <div class="compose-tools">
             <input ref="picker" hidden type="file" multiple accept=".png,.jpg,.jpeg,.txt,.md" @change="picked">
             <button :disabled="!ready" @click="pick">＋ 附件</button>
@@ -342,6 +399,25 @@ onUnmounted(() => {
         </div>
       </div>
     </main>
+    <dialog ref="deleteDialog" @close="deletion = undefined" class="material-viewer delete-confirm" aria-labelledby="delete-title" @cancel="deleting && $event.preventDefault()">
+      <template v-if="deletion">
+        <h2 id="delete-title">删除对话「{{ deletion.title }}」？</h2>
+        <small>会话 {{ deletion.id.slice(0,8) }} · {{ deletion.turns }} 轮</small>
+        <p>将移除会话、草稿和运行记录，删除后无法恢复。</p>
+        <p v-if="deletion.running">当前生成将停止。{{ deletion.waiting ? '待审批操作也会失效。' : '' }}</p>
+        <p v-if="deletion.documents.length">保留文档引用的 {{ deletion.references }} 条原始消息和 {{ deletion.cited }} 份附件。</p>
+        <ul><li v-for="name in deletion.documents" :key="name">{{ name }}</li></ul>
+        <p v-if="deletion.materials">工作区中的 {{ deletion.materials }} 份附件原件将继续保留。</p>
+        <p v-if="deleteError" role="alert">{{ deleteError }}</p>
+        <footer><button autofocus class="outline" :disabled="deleting" @click="deleteDialog?.close()">取消</button>
+          <button class="confirm-delete" :disabled="deleting" @click="confirmDelete">删除对话</button></footer>
+      </template>
+    </dialog>
+    <dialog ref="archiveDialog" @close="archive = undefined" class="material-viewer archive" aria-label="保留的原始消息">
+      <header><h2>原始消息 · 会话已删除</h2><button @click="archiveDialog?.close()">关闭</button></header>
+      <pre>{{ archive?.evidence }}</pre>
+      <MaterialCard v-for="file in archive?.attachments" :key="file.id" :file="file" @open="viewer?.open(file, $event)" />
+    </dialog>
     <RunRecords v-if="hasModelSettings" ref="records" :sessions="summaries"/>
     <dialog v-if="hasModelSettings" ref="historyDialog" class="material-viewer" aria-label="文档版本">
       <header><h2>交易系统与复盘的版本历史</h2><button @click="historyDialog?.close()">关闭</button></header>

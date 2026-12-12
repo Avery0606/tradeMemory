@@ -59,7 +59,7 @@ function open(id: string, target = '') {
 defineExpose({open})
 </script>
 <template>
-  <dialog ref="dialog" class="material-viewer logs" @keydown.esc.stop>
+  <dialog ref="dialog" @close="revision++; runs=[]; turns=[]" class="material-viewer logs" @keydown.esc.stop>
     <header><h2>运行记录</h2><button v-if="run" @click="copyRecord">复制 JSON</button><button @click="load(session,turn)">刷新</button><button @click="dialog?.close()">关闭</button></header>
     <div class="profile-bar">
       <select aria-label="会话" v-model="session" @change="load(session)">
@@ -85,6 +85,12 @@ defineExpose({open})
       <details v-for="(r,i) in run.requests" :key="r.id" :open="i===0">
         <summary>{{ names[r.kind] || r.kind }} · {{ time(r.created) }} · {{ ms(r.duration_ms) }} · {{ r.usage?.total_tokens ?? '未知' }} tokens</summary>
         <small>请求 {{ r.id }} · 首字 {{ ms(r.first_ms) }} · {{ state[r.status] }}</small>
+        <p v-if="r.budget?.limit">预计输入 {{ r.budget.estimated }} · 回复预留 {{ r.budget.reserve }} · 上限 {{ r.budget.limit }}</p>
+        <details v-if="r.budget?.summary">
+          <summary>压缩前的 {{ r.budget.sources?.length }} 轮及发送的摘录</summary>
+          <pre>{{ r.budget.summary }}</pre>
+          <pre>{{ JSON.stringify(r.budget.sources,null,2) }}</pre>
+        </details>
         <pre v-if="r.usage">{{ JSON.stringify(r.usage,null,2) }}</pre>
         <details v-for="(m,j) in r.messages" :key="j" :data-result-id="m.tool_call_id">
           <summary>{{ m.role }} · {{ time(m.created) }} {{ m.tool_call_id }}</summary>
