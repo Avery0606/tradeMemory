@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import {computed,ref} from 'vue'
 import {Activity,ArrowUpRight,BookOpen,Check,Clipboard,Image,LocateFixed,RefreshCcw,ShieldCheck} from 'lucide-vue-next'
-import type {Material,Turn} from '../conversations'
+import type {Material,Turn} from '../bridge'
 import IconButton from '../ui/IconButton.vue'
-import MaterialCard from '../MaterialCard.vue'
+import MaterialCard from '../materials/MaterialCard.vue'
 import AgentActivity from './AgentActivity.vue'
 import TradeLinks from './TradeLinks.vue'
 const props=defineProps<{turn:Turn;latest:boolean;busy:boolean;logs:boolean}>()

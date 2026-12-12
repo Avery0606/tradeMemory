@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import {computed} from 'vue'
-import ChatMarkdown from '../ChatMarkdown.vue'
+import ChatMarkdown from '../ui/ChatMarkdown.vue'
 import {BadgeCheck,Check,ChevronRight,CircleAlert,FilePenLine,FileText,FolderOpen,Image,Pause,Search,ShieldCheck,Sparkles,Trash2,Wrench} from 'lucide-vue-next'
-import type {Reply} from '../conversations'
+import type {Reply} from '../bridge'
 const props=defineProps<{reply:Reply}>()
 defineEmits<{version:[id:string];source:[ref:string,event:MouseEvent,line?:number]}>()
 const status={running:'进行中',complete:'已完成',waiting:'等待审批',failed:'失败',stopped:'已停止'}

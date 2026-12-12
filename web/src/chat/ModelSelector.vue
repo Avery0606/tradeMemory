@@ -2,7 +2,7 @@
 import {computed,ref} from 'vue'
 import {Check,ChevronDown,Settings2,Box,LoaderCircle} from 'lucide-vue-next'
 import ThinkingSelector from './ThinkingSelector.vue'
-import type {Profiles} from '../conversations'
+import type {Profiles} from '../bridge'
 import Popup from '../ui/Popup.vue'
 const props=defineProps<{profiles:Profiles; switching:boolean}>()
 const emit=defineEmits<{select:[id:string,effort?:string,protocol?:string];manage:[]}>()

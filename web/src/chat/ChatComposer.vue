@@ -1,15 +1,16 @@
 <script setup lang="ts">
+import { canSend, type SessionView } from './useConversations'
 import {computed, nextTick, onMounted, onUnmounted, ref, watch} from 'vue'
 import {ArrowUp,Plus,Square,X} from 'lucide-vue-next'
-import type {Material,Profiles,SessionView} from '../conversations'
+import type {Material,Profiles} from '../bridge'
 import IconButton from '../ui/IconButton.vue'
-import MaterialCard from '../MaterialCard.vue'
+import MaterialCard from '../materials/MaterialCard.vue'
 import ModelSelector from './ModelSelector.vue'
 const props=defineProps<{view?:SessionView;active:string;profiles:Profiles;running:boolean;switching:boolean;models:boolean}>()
 const emit=defineEmits<{send:[];stop:[];import:[files:File[],session:string];open:[file:Material,event:MouseEvent];select:[id:string,effort?:string,protocol?:string];manage:[]}>()
 const picker=ref<HTMLInputElement>()
 const draft=ref<HTMLTextAreaElement>()
-const disabled=computed(()=>props.switching||!props.view||props.view.busy||!!props.view.importing||(!props.view.draft.trim()&&!props.view.attachments.length))
+const disabled=computed(()=>props.switching||!canSend(props.view))
 let session=''
 let composing=false
 function pick(){

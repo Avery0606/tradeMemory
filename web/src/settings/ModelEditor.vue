@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import { api, type Profile, type Profiles } from '../bridge'
 import { computed, nextTick, ref } from 'vue'
 import { Check, KeyRound, LoaderCircle, Plus, Server, Trash2 } from 'lucide-vue-next'
-import type { Profile, Profiles } from '../conversations'
 
 const props = defineProps<{ profiles: Profiles }>()
 const emit = defineEmits<{
@@ -52,7 +52,7 @@ async function save(action: 'save' | 'delete') {
   failed.value = false
   try {
     const payload = action === 'save' ? { ...form.value, key: key.value } : { id: form.value.id }
-    const response = await window.pywebview!.api!.update_profile(action, payload)
+    const response = await api().update_profile(action, payload)
     if ('error' in response) {
       failed.value = true
       notice.value = response.error

@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { api, type Material } from '../bridge'
 import {computed,ref,nextTick,watch} from 'vue'
 import {ChevronLeft,ChevronRight,Images,MessageSquareText,X,LibraryBig,RefreshCw} from 'lucide-vue-next'
 import IconButton from '../ui/IconButton.vue'
-import {type Material} from '../conversations'
-import {dateKey,grouped,money,number,stats,tone,type Trade} from './trades'
+import {dateKey, pad} from '../format'
+import {grouped,money,number,stats,tone,type Trade} from './trades'
 import Metric from './Metric.vue'
 import TradeImage from './TradeImage.vue'
 import Performance from './Performance.vue'
@@ -23,7 +24,7 @@ async function load(id?:string){
   busy.value=true
   error.value=''
   try{
-    const list=await window.pywebview!.api!.list_trades()
+    const list=await api().list_trades()
     if(key!==generation)return
     rows.value=list
     if(current.value){
@@ -78,7 +79,7 @@ const calendar=computed(()=>{
   const groups=grouped(selected.value,'day')
   const max=Math.max(...groups.map(d=>Math.abs(d.net??0)),0.00000001)
   return Array.from({length:date.getDate()},(_,i)=>{
-    const key=month.value+'-'+String(i+1).padStart(2,'0')
+    const key=month.value+'-'+pad(i+1)
     const data=groups.find(d=>d.key===key)
     return {key,data,style:{gridColumn:i===0?String(offset+1):undefined,
       '--heat':(data?.net?7+Math.abs(data.net)/max*19:0)+'%'}}

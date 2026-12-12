@@ -1,12 +1,9 @@
-import type { RequestLog, RunLog } from '../conversations'
+import { groupBy } from '../groupBy'
+import { dateKey, pad } from '../format'
+export { effortLabel } from '../format'
+import type { Entry } from '../bridge'
+export type { Entry, Run, Request, Action } from '../bridge'
 
-interface Timing { created?: string; ended?: string; duration_ms?: number; offset_ms?: number }
-export type Action = Timing & { id?: string; request_id?: string; name: string; status: string; result?: string; detail?: string; path?: string; reason?: string; decision?: string }
-export type Request = Timing & RequestLog & { input_count?: number }
-export type Run = Omit<RunLog, 'requests'|'actions'> & {
-  session: string; turn: string; requests: Request[]; actions: Action[]
-}
-export type Entry = Omit<Run, 'requests'> & { title:string; request_count:number }
 export type Section = 'overview'|'traces'|'models'|'tools'|'errors'
 export type Filter = {
   status?:string; model?:string; effort?:string; tool?:string; error?:string
@@ -16,20 +13,13 @@ export type Metric = 'count'|'total'|'first'|'usage'
 export const statusLabel:Record<string,string> = {
   running:'运行中', failed:'失败', complete:'成功', stopped:'已停止', waiting:'等待审批'
 }
-export const effortLabel:Record<string,string> = {
-  default:'默认', off:'关闭', on:'开启', medium:'中', high:'高', xhigh:'极高', max:'最高'
-}
 export const metricLabel:Record<Metric,string> = {count:'运行次数', total:'平均耗时', first:'首字延迟 P50', usage:'已知 Token'}
 export const known = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
 export const fmt = (n?:number) => known(n) ? n.toLocaleString('zh-CN') : '—'
 export const ms = (n?:number) => !known(n) ? '—' : n >= 1000 ? (n/1000).toFixed(2)+' s' : Number(n.toFixed(n<10 ? 1 : 0))+' ms'
 export const pct = (n?:number) => known(n) ? Number((100*n).toFixed(1))+'%' : '—'
 export const stamp = (s?:string) => s ? new Date(s).toLocaleString('zh-CN', {month:'2-digit', day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}) : '—'
-export const pad = (n:number) => String(n).padStart(2,'0')
-export const day = (t:number) => {
-  const d = new Date(t)
-  return [d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-')
-}
+export const day = (t:number) => dateKey(new Date(t))
 export const sum = (ns:(number|undefined)[]) => ns.some(known) ? ns.filter(known).reduce((a,b)=>a+b,0) : undefined
 export function average(ns:(number|undefined)[]) {
   const values = ns.filter(known)
@@ -44,13 +34,7 @@ export function success(items:{status:string}[]) {
   return finished.length ? finished.filter(x=>x.status==='complete').length / finished.length : undefined
 }
 export function group<T>(items:T[], key:(x:T)=>string) {
-  const groups = new Map<string,T[]>()
-  for (const x of items) {
-    const k=key(x)
-    if (!groups.has(k)) groups.set(k,[])
-    groups.get(k)!.push(x)
-  }
-  return [...groups.entries()].sort((a,b)=>b[1].length-a[1].length)
+  return [...groupBy(items,key)].sort((a,b)=>b[1].length-a[1].length)
 }
 export function issues(e:Entry) {
   const result:string[] = []

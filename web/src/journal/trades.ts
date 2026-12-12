@@ -1,9 +1,7 @@
-import type {Material} from '../conversations'
-export interface Trade {
-  trade_id:string; session:string; turn:string; day:string; symbol:string; unit:string
-  side?:'多'|'空'; entry?:number|null; exit?:number|null; pnl?:number|null
-  tags:string[]; note?:string; cover?:string; files:Material[]; images:string[]
-}
+import {groupBy} from '../groupBy'
+import type {Trade} from '../bridge'
+export type {Trade} from '../bridge'
+
 export function number(n?:number|null, digits=2, sign=false){
   if(n==null)return '—'
   return n.toLocaleString('en-US',{minimumFractionDigits:digits===2?2:0,maximumFractionDigits:digits,
@@ -22,15 +20,7 @@ export function stats(rows:Trade[]){
     wins:profits.length,losses:losses.length,known:values.length,total:rows.length
   }
 }
-export function dateKey(d:Date){
-  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
-}
 export function grouped(rows:Trade[],field:'day'|'symbol'){
-  const groups=new Map<string,Trade[]>()
-  for(const row of rows){
-    const key=row[field]
-    if(!groups.has(key))groups.set(key,[])
-    groups.get(key)!.push(row)
-  }
+  const groups = groupBy(rows, row => row[field])
   return Array.from(groups,([key,items])=>({key,...stats(items)}))
 }

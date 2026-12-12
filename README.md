@@ -3,6 +3,7 @@
   <h1>TradeMemory</h1>
   <p><strong>给个人交易者的 Windows 桌面复盘工具</strong></p>
   <p>从一张行情截图开始，把入场理由、当时的规则和最后的盈亏留在一起。</p>
+  <p><a href="https://github.com/Avery0606/tradeMemory/releases/latest"><strong>下载最新版 Windows x64</strong></a> · <a href="https://github.com/Avery0606/tradeMemory/releases">历史版本</a></p>
   <p>
     <a href="https://github.com/Avery0606/tradeMemory/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/Avery0606/tradeMemory?style=flat-square&amp;color=bd501d&amp;label=Stars"></a>
     <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-285778?style=flat-square">
@@ -37,6 +38,10 @@
 
 ## 快速开始
 
+在[最新版本](https://github.com/Avery0606/tradeMemory/releases/latest)的 **Assets** 中选择 `TradeMemory-版本号-x64.msi` 安装，或下载 `TradeMemory.exe` 直接运行。两者均需要 Windows x64 和 Microsoft Edge WebView2 Runtime。
+
+### 从源码运行
+
 在 Windows x64 上准备 Git、Python 3.11、Node.js 22.12+ 和 Microsoft Edge WebView2 Runtime。打开 PowerShell 运行以下命令。
 
 ```powershell
@@ -49,7 +54,7 @@ npm --prefix web run build
 .\.venv\Scripts\python.exe -m tradememory
 ```
 
-再次启动只需在项目根目录执行最后一行。修改前端后重新构建。需要 MSI 或便携版时，请按[本地打包说明](docs/guide.md#构建和验收-windows-安装包)构建。
+再次启动只需在项目根目录执行最后一行。修改前端后重新构建。需要 MSI 或便携版时，请按[本地打包说明](docs/development.md#构建和验收-windows-安装包)构建。
 
 打开 **设置 → 模型与服务商**，填写兼容 Chat Completions 的 Base URL、模型名和 API Key，点击 **保存并启用**。用 **测试连接** 检查能力。读图需要视觉支持，对话记单需要工具调用支持。
 
@@ -80,6 +85,6 @@ npm --prefix web run build
 
 ## 开发与反馈
 
-桌面端使用 Python 和 pywebview，界面使用 Vue 3、TypeScript 和 Vite。可从 [桌面桥接](tradememory/desktop.py)、[复盘库存储](tradememory/journal.py) 和 [复盘库界面](web/src/journal/Journal.vue) 开始阅读代码。
+桌面端使用 Python 和 pywebview，界面使用 Vue 3、TypeScript 和 Vite。可从 [桌面桥接](tradememory/desktop/bridge.py)、[复盘库存储](tradememory/journal.py) 和 [复盘库界面](web/src/journal/Journal.vue) 开始阅读代码。
 
-[开发、测试与打包手册](docs/guide.md) · [界面设计规范](DESIGN.md) · [提交问题或建议](https://github.com/Avery0606/tradeMemory/issues)
+[开发、测试与打包手册](docs/development.md) · [界面设计规范](docs/design/README.md) · [提交问题或建议](https://github.com/Avery0606/tradeMemory/issues)

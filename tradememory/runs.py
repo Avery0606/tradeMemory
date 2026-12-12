@@ -10,7 +10,8 @@ import stat
 from time import perf_counter_ns
 from uuid import UUID, uuid4
 
-from .sessions import timestamp
+from .workspace.sessions import timestamp
+from .workspace.storage import put_json
 
 current_run = ContextVar("current_run", default=None)
 
@@ -76,7 +77,6 @@ class Run:
         return value
 
     def save(self):
-        from .workspace_files import put_json
         self.data["total_ms"] = elapsed(self.start)
         self.data["actions"] = self.clean(self.reply["actions"][self.action_start:])
         try:
@@ -262,7 +262,7 @@ def restore_text_offsets(files, session, reply):
         return
     if not all(a.get("request_id") for a in actions):
         return
-    from .workspace_files import FileError
+    from .workspace.files import FileError
     try:
         turn, attempt = UUID(reply["turn"]), UUID(reply["attempt"])
         path = files.internal(f"runs/{UUID(session)}/{turn}/{attempt}.json")

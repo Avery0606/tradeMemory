@@ -1,0 +1,81 @@
+name: Windows release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency: release-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+    outputs:
+      msi: ${{ steps.version.outputs.msi }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Check release tag
+        id: version
+        shell: python
+        run: |
+          import os, re, tomllib
+          from pathlib import Path
+
+          version = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+          tag = os.environ["GITHUB_REF_NAME"]
+          if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", version) or tag != f"v{version}":
+              raise SystemExit(f"Expected a stable vMAJOR.MINOR.PATCH tag matching {version}, got {tag}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"msi=TradeMemory-{version}-x64.msi", file=output)
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: python -m pip install -e ".[release,test]"
+      - run: npm ci --prefix web
+      - run: python tests/check_rules.py
+      - run: python tests/check_close_reviews.py
+      - run: python packaging/build_windows.py
+      - run: python tests/check_layout.py
+      - name: Verify packaged app and restart
+        run: python tests/check_release.py "dist/${{ steps.version.outputs.msi }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-x64
+          path: |
+            dist/${{ steps.version.outputs.msi }}
+            dist/TradeMemory.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-x64
+      - name: Generate checksums and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MSI: ${{ needs.build.outputs.msi }}
+        run: |
+          sha256sum "$MSI" TradeMemory.exe > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            --title "TradeMemory $GITHUB_REF_NAME" \
+            "$MSI" TradeMemory.exe SHA256SUMS.txt

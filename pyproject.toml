@@ -9,10 +9,12 @@ requires-python = ">=3.11"
 dependencies = ["pywebview>=6,<7", "Pillow>=11", "openai>=2,<3", "pydantic>=2,<3", "keyring>=25"]
 
 [project.optional-dependencies]
+test = ["playwright>=1.50,<2"]
 release = ["pyinstaller>=6.15,<7"]
 
 [project.scripts]
 tradememory = "tradememory.__main__:main"
 
-[tool.setuptools]
-packages = ["tradememory"]
+[tool.setuptools.packages.find]
+include = ["tradememory", "tradememory.*"]
+namespaces = false

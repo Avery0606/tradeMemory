@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import {computed, nextTick, ref} from 'vue'
 import {Brain, Check, ChevronDown, CircleDashed, Power, SlidersHorizontal} from 'lucide-vue-next'
-import type {Profile} from '../conversations'
+import type {Profile} from '../bridge'
+import { effortLabel as captions } from '../format'
 import Popup from '../ui/Popup.vue'
 
 const props=defineProps<{profile:Profile; switching:boolean}>()
 const emit=defineEmits<{select:[id:string,effort:string,protocol?:string]}>()
-const captions:Record<string,string>={default:'默认',off:'关闭',on:'开启',medium:'中',high:'高',xhigh:'极高',max:'最高'}
 const protocols:Record<string,{label:string;levels:string[]}>={
   effort:{label:'通用',levels:['off','medium','high','xhigh']},
   thinking:{label:'Thinking',levels:['off','on']},

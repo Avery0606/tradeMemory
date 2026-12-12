@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,ref} from 'vue'
 import {ArrowUpRight,ChevronDown,LibraryBig} from 'lucide-vue-next'
-import type {Reply,TradeLink} from '../conversations'
+import type {Reply,TradeLink} from '../bridge'
 import {money,tone} from '../journal/trades'
 
 const props=defineProps<{actions:Reply['actions']}>()

@@ -1,6 +1,6 @@
-# TradeMemory 使用与开发手册
+# TradeMemory 使用手册
 
-[返回项目首页](../README.md)
+[返回项目首页](../README.md) · [开发、测试与打包](development.md)
 
 以下命令均从仓库根目录执行。
 
@@ -8,19 +8,9 @@
 
 需要 Windows x64 和 Microsoft Edge WebView2 Runtime。双击 `dist/TradeMemory-0.1.4-x64.msi` 安装到当前用户，从开始菜单打开 TradeMemory；也可以直接运行同目录中的便携版 `TradeMemory.exe`。首次启动在侧栏“设置 → 模型与服务商”填写端点、模型名和 API Key。会话、截图和文档默认保存在 `%LOCALAPPDATA%\TradeMemory`，安装和卸载仅管理程序文件与快捷方式。
 
-## 从源码运行
+从源码运行请参阅[快速开始](../README.md#快速开始)。
 
-需要 Python 3.11 或更高版本、Node.js 22.12 或更高的受支持版本，以及 Microsoft Edge WebView2 Runtime。在项目根目录执行以下 PowerShell 命令。
-
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e .
-npm --prefix web ci
-npm --prefix web run build
-.\.venv\Scripts\python.exe -m tradememory
-```
-
-日常启动只需最后一行。桌面窗口加载 `web/dist` 的生产构建，修改前端后重新构建即可。单独开发界面时运行 `npm --prefix web run dev`，打开终端显示的本地地址。
+## 模型与会话
 
 在设置中填写兼容 Chat Completions 的 Base URL、模型名和 API Key，可选填显示名、上下文上限，分别测试文本、图片和工具调用。Key 按工作区、配置和端点存入 Windows 凭据管理器。
 
@@ -49,33 +39,3 @@ npm --prefix web run build
 ## 收盘后维护交易系统
 
 在已有截图判断的同一会话发送“收盘复盘”，附上收盘图、执行结果和需要变更的条件。复盘会关联最近一次判断和本次证据。只有有依据的规则变更才进入发布提案，同一批变更共用一次版本提交，按工作区设置审批。若规则已被另一轮更新，复盘笔记仍可打开，可按最新版重新发起复盘。
-
-## 验证桌面功能
-
-- **复盘库**　运行 `./.venv/Scripts/python.exe scripts/check_journal.py`，使用临时工作区和本机模拟端点验证截图、统计、引用与审批。
-- **界面布局**　安装 Edge 和 Python 测试依赖 `playwright` 后，运行 `./.venv/Scripts/python.exe scripts/check_layout.py` 检查四种窗口宽度。
-
-- **存储**　运行 `.\.venv\Scripts\python.exe -m tradememory --check`，查看就绪信息及数据位置。默认目录为 `%LOCALAPPDATA%\TradeMemory`，可用 `--data-dir 路径` 指定其他位置。其中 `materials`、`sessions`、`rules` 分别存放原始资料、会话和规则。
-- **联调验收**　构建前端后运行 `.\.venv\Scripts\python.exe scripts/check_desktop.py`。脚本打开实际桌面窗口，验证两次通信、长内容滚动和侧栏收折，然后关闭窗口。
-- **会话验收**　运行 `.\.venv\Scripts\python.exe scripts/check_conversations.py`，脚本用同一个临时工作区启动三次桌面应用，按编号输出第二章的验证结果。
-- **附件验收**　运行 `.\.venv\Scripts\python.exe scripts/check_materials.py`，检查选择文件、拖入、粘贴、附件草稿和原件回读。打开回复的“工具与来源”，可定位原始消息；文本附件的示例引用指向最后一个非空行，也可在查看器输入其他行号。
-- **会话和上下文验收**　运行 `scripts/check_remaining.py` 验证删除预览、引用保留、撤销审批、用量指示、压缩、失败与重试。
-
-- **运行记录与多模型验收**　运行 `scripts/check_observability.py` 检查旧配置迁移、同一端点的凭据隔离、发送中切换、档位请求、计时及用量统计。
-
-- **模型验收**　运行 `.\.venv\Scripts\python.exe scripts/check_model_protocol.py` 在本机验证协议、异常和取消。运行 `.\.venv\Scripts\python.exe scripts/check_live_model.py` 会向默认工作区配置的真实端点发送合成消息和测试图，使用临时工作区验证重启续聊、工具调用及失败重试。
-
-- **交易系统验收**　运行 `scripts/check_rules.py` 验证权限、冲突和中断恢复。运行 `scripts/check_live_rules.py` 用已保存的模型配置，在临时工作区通过真实桌面窗口读图建档、审批并重启问答。运行 `scripts/check_approval_desktop.py` 在桌面上对照两种模式的审批卡、纠错、拒绝及重新提交。三个脚本均使用项目虚拟环境的 Python。
-- **截图判断验收**　运行 `scripts/check_judgments.py` 验证并发切版、补图、历史匹配及桌面重启后的引用。加 `--live` 使用桌面已配置的端点识别合成图。
-
-## 构建和验收 Windows 安装包
-
-在 Windows x64 上使用 Python 3.11 的项目虚拟环境和已安装的前端依赖构建。构建脚本使用该版本标准库的 Windows Installer 接口生成 MSI。
-
-```powershell
-.\.venv\Scripts\python.exe -m pip install -e ".[release]"
-.\.venv\Scripts\python.exe packaging/build_windows.py
-.\.venv\Scripts\python.exe scripts/check_release.py dist/TradeMemory-0.1.4-x64.msi
-```
-
-验收脚本从 MSI 提取程序，在临时工作区通过真实窗口验证首次和再次使用。加 `--install` 会在本机尚未安装同一产品时，临时执行当前用户安装，验证开始菜单入口并卸载。桌面进程仅保留 Windows 系统目录的 PATH。模型协议由本机受控端点提供。真实模型的收盘复盘可单独用 `scripts/check_close_reviews.py --live` 验证。

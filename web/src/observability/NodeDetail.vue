@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Bot, ChevronRight, FileText, UserRound, Wrench } from 'lucide-vue-next'
-import ChatMarkdown from '../ChatMarkdown.vue'
+import ChatMarkdown from '../ui/ChatMarkdown.vue'
 import TraceFields from './TraceFields.vue'
 import { calls, content } from './flow'
 import { fmt, ms, stamp, statusLabel } from './data'

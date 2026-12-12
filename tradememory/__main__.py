@@ -1,7 +1,7 @@
 import argparse
 from pathlib import Path
 
-from .storage import default_data_dir, initialize_data_dir
+from .workspace.storage import default_data_dir, initialize_data_dir
 
 
 def main() -> int:

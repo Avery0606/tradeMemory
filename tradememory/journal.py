@@ -7,8 +7,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .sessions import timestamp
-from .workspace_files import FileError, put_json
+from .workspace.sessions import timestamp
+from .workspace.files import FileError
+from .workspace.storage import put_json
 
 
 class TradeCall(BaseModel):

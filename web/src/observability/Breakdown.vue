@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ChevronRight, CircleAlert, CircleCheck, Cpu, Wrench } from 'lucide-vue-next'
-import { group, issues, effortLabel, average, fmt, ms, pct, percentile, success, sum } from './data'
+import { group, issues, effortLabel, metricValue, average, fmt, ms, pct, percentile, success, sum } from './data'
 import type { Entry, Filter } from './data'
 
 const props = defineProps<{items:Entry[]; kind:'models'|'tools'|'errors'}>()
@@ -10,8 +10,8 @@ const models = computed(()=>group(props.items,e=>JSON.stringify([e.model,e.effor
   const {model,effort} = entries[0]
   const usage = (key:string)=>sum(entries.map(e=>e.usage?.[key]))
   return {model,effort, count:entries.length, success:success(entries),
-    first:percentile(entries.map(e=>e.first_ms),.5), p95:percentile(entries.map(e=>e.first_ms),.95),
-    total:average(entries.filter(e=>e.status!=='running').map(e=>e.total_ms)),
+    first:metricValue(entries,'first'), p95:percentile(entries.map(e=>e.first_ms),.95),
+    total:metricValue(entries,'total'),
     input:usage('prompt_tokens'),output:usage('completion_tokens'),
     cached:usage('prompt_tokens_details.cached_tokens'),reasoning:usage('completion_tokens_details.reasoning_tokens')}
 }))

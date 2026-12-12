@@ -1,22 +1,22 @@
 <script setup lang="ts">
+import { api, desktop, type Profiles, type Deletion, type Material, type Turn, type Snapshot, type Version } from './bridge'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import ChatComposer from './chat/ChatComposer.vue'
 import ChatTurn from './chat/ChatTurn.vue'
 import Journal from './journal/Journal.vue'
 import type {Trade} from './journal/trades'
-import Sidebar from './Sidebar.vue'
+import Sidebar from './chat/Sidebar.vue'
 import BrandMark from './ui/BrandMark.vue'
 import IconButton from './ui/IconButton.vue'
 import {ArrowDown,PanelLeftOpen,X,ArrowLeft,RefreshCw} from 'lucide-vue-next'
-import RunRecords from './RunRecords.vue'
-import type { Profiles, Deletion, Material } from './conversations'
-import ModelSettings from './ModelSettings.vue'
-import MaterialCard from './MaterialCard.vue'
-import MaterialViewer from './MaterialViewer.vue'
-import { useConversations, type Turn, type Snapshot, type Version, type Status } from './conversations'
+import RunRecords from './observability/RunRecords.vue'
+import ModelSettings from './settings/ModelSettings.vue'
+import MaterialCard from './materials/MaterialCard.vue'
+import MaterialViewer from './materials/MaterialViewer.vue'
+import { useConversations } from './chat/useConversations'
 
 const { journalRevision, editSession, removeSession, views, summaries, active, view, ready, error, failNext, running, choose, create, send, control, importFiles } = useConversations()
-const hasModelSettings = computed(() => ready.value && typeof window.pywebview?.api?.model_settings === 'function')
+const hasModelSettings = computed(() => ready.value && typeof desktop()?.model_settings === 'function')
 const profiles = ref<Profiles>({ active:'', profiles:[] })
 const records = ref<InstanceType<typeof RunRecords>>()
 const settings=ref<InstanceType<typeof ModelSettings>>()
@@ -54,7 +54,7 @@ const archive = ref<{ evidence?:string; attachments?:Material[] }>()
 const archiveDialog = ref<HTMLDialogElement>()
 async function previewDelete(id:string) {
   try {
-    const info = await window.pywebview!.api!.deletion_preview(id)
+    const info = await api().deletion_preview(id)
     if (!info) throw new Error()
     deletion.value = info
     deleteError.value = ''
@@ -76,14 +76,14 @@ async function confirmDelete() {
 const switching = ref(false)
 watch(hasModelSettings, async enabled => {
   if (!enabled) return
-  try { profiles.value = await window.pywebview!.api!.model_profiles() }
+  try { profiles.value = await api().model_profiles() }
   catch { error.value = '读取模型配置失败' }
 }, {immediate:true})
 async function chooseProfile(id:string, effort?:string, protocol?:string){
   if(switching.value)return
   switching.value=true
   try{
-    const result=await window.pywebview!.api!.update_profile('select',{id,...effort && {effort},...protocol && {protocol}})
+    const result=await api().update_profile('select',{id,...effort && {effort},...protocol && {protocol}})
     if('error' in result) error.value=result.error
     else profiles.value=result
   }catch{error.value='切换模型配置失败'}
@@ -105,9 +105,9 @@ const snapshotParts = computed(() => {
 })
 async function showVersions(id?: string, rule = '') {
   try {
-    const api = window.pywebview!.api!
-    versions.value = await api.versions()
-    snapshot.value = id ? await api.open_version(id) : undefined
+    const bridge = api()
+    versions.value = await bridge.versions()
+    snapshot.value = id ? await bridge.open_version(id) : undefined
     focusRule.value = rule
     historyDialog.value?.showModal()
     await nextTick()
@@ -117,7 +117,7 @@ async function showVersions(id?: string, rule = '') {
 async function source(ref: string, event: MouseEvent, line?: number) {
   const origin = event.currentTarget as HTMLElement
   try {
-    const item = await window.pywebview!.api!.open_source(ref)
+    const item = await api().open_source(ref)
     if (item.material) await viewer.value?.open(item.material, origin, line ?? item.line)
     else if (item.evidence !== undefined) {
       archive.value = item
@@ -134,7 +134,7 @@ async function decide(t: Turn, approved: boolean) {
   if (!card || approving.value) return
   approving.value=true
   try {
-    const result = await window.pywebview!.api!.decide_file(active.value, t.user.turn, t.reply.attempt, card.id, approved)
+    const result = await api().decide_file(active.value, t.user.turn, t.reply.attempt, card.id, approved)
     if (result.error) error.value = result.error
   } catch { error.value = '审批提交失败' } finally {approving.value=false}
 }
@@ -151,8 +151,7 @@ function beginCloseReview() {
 }
 function drop(event: DragEvent) {
   if (!event.dataTransfer?.types.includes('Files')) return
-  event.preventDefault()
-  void importFiles(Array.from(event.dataTransfer?.files ?? []))
+  void importFiles(Array.from(event.dataTransfer.files))
 }
 function paste(event: ClipboardEvent) {
   const images = Array.from(event.clipboardData?.files ?? []).filter(file => file.type.startsWith('image/'))
@@ -174,7 +173,7 @@ async function refreshTitle(){
   titling.value.add(id)
   error.value=''
   try {
-    const result = await window.pywebview!.api!.generate_title(id)
+    const result = await api().generate_title(id)
     if ('error' in result) { if(active.value===id) error.value=result.error; return }
     const row = summaries.value.find(s=>s.id===id)
     if (row) row.title=result.title
@@ -222,7 +221,6 @@ async function locate(id:string,turn?:string){
  await nextTick()
  if(turn)await locateMessage(view.value?.turns.find(t=>t.user.turn===turn)?.user.id??turn)
 }
-async function submit(){await send()}
 function keys(e:KeyboardEvent){
  if(document.querySelector('dialog[open],:popover-open'))return
  if(e.key==='Escape'&&narrow.matches)visible.value=false
@@ -271,7 +269,7 @@ onUnmounted(()=>{
       <div class="compose-wrap">
         <IconButton v-if="away" class="jump" label="回到最新消息" @click="bottom"><ArrowDown/></IconButton>
         <ChatComposer ref="composer" :view="view" :active="active" :profiles="profiles" :running="!!running" :switching="switching" :models="hasModelSettings"
-          @send="submit" @stop="running&&control(running,'stop')" @import="importFiles" @open="(f,e)=>viewer?.open(f,e,f.line,view.attachments)"
+          @send="send" @stop="running&&control(running,'stop')" @import="importFiles" @open="(f,e)=>viewer?.open(f,e,f.line,view.attachments)"
           @select="chooseProfile" @manage="settings?.open()"/>
         <label v-if="ready&&!hasModelSettings" class="simulate"><input v-model="failNext" type="checkbox">模拟下一次请求失败</label>
       </div>

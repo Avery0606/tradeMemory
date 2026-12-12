@@ -1,18 +1,8 @@
 <script setup lang="ts">
-import {ref,watch} from 'vue'
+import { useMaterialImage } from '../materials/useMaterialImage'
 import type {Trade} from './trades'
 const props=defineProps<{row:Trade;file?:string;full?:boolean}>()
-const src=ref('')
-watch(()=>props.file,async(id,_,cleanup)=>{
-  let current=true
-  cleanup(()=>current=false)
-  src.value=''
-  if(!id)return
-  try{
-    const url=await window.pywebview!.api!.read_material(id,!props.full)
-    if(current)src.value=url
-  }catch{ /* Keep the symbol visible if the original is missing. */ }
-},{immediate:true})
+const { src } = useMaterialImage(() => props.file, () => !props.full)
 </script>
 <template>
   <div class="art" :class="{photo:src,full}">
