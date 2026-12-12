@@ -63,7 +63,7 @@ foreach ($name in 'layout','desktop','conversations','materials','model_protocol
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -e ".[release]"
 .\.venv\Scripts\python.exe packaging/build_windows.py
-.\.venv\Scripts\python.exe tests/check_release.py dist/TradeMemory-0.1.5-x64.msi
+.\.venv\Scripts\python.exe tests/check_release.py dist/TradeMemory-0.1.6-x64.msi
 ```
 
 验收脚本从 MSI 提取程序，在临时工作区通过真实窗口验证首次和再次使用。加 `--install` 会在本机尚未安装同一产品时，临时执行当前用户安装，验证开始菜单入口并卸载。桌面进程仅保留 Windows 系统目录的 PATH。模型协议由本机受控端点提供。

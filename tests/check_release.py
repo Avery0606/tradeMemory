@@ -110,6 +110,9 @@ def verify(msi, exe, root, server):
                 sock.bind(("127.0.0.1",0))
                 port = sock.getsockname()[1]
             env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"--remote-debugging-port={port}"
+            if os.environ.get("GITHUB_ACTIONS"):
+                env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] += " --disable-gpu"
+                env["WEBVIEW2_USER_DATA_FOLDER"] = str(root / "WebView2")
             process = subprocess.Popen([str(exe),"--data-dir",str(workspace)],cwd=root,env=env)
             try:
                 subprocess.run(["node",str(Path(__file__).with_name("release_window.mjs")),str(port),
@@ -123,6 +126,12 @@ def verify(msi, exe, root, server):
                 bundle = python_dll.parent
                 assert bundle.name.startswith("_MEI") and all(p.is_relative_to(bundle) for p in native if p.suffix.lower() == ".pyd")
                 assert not any(p.is_relative_to(Path(__file__).resolve().parents[1]) for p in native)
+            except subprocess.SubprocessError:
+                print("Desktop exit code:", process.poll(), "workspace initialized:", workspace.exists(), flush=True)
+                subprocess.run(["powershell.exe", "-NoProfile", "-Command",
+                                "Get-Process TradeMemory,msedgewebview2 -ErrorAction SilentlyContinue | "
+                                "Select-Object Id,ProcessName,MainWindowTitle,Responding | Format-Table"], timeout=15)
+                raise
             finally:
                 # Close only the native window belonging to this onefile bootloader's child.
                 script = (f"Get-CimInstance Win32_Process -Filter 'ParentProcessId={process.pid}' | "
