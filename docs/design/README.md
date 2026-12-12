@@ -1,6 +1,6 @@
 # TradeMemory 2.0 设计规范
 
-[个人记忆](MEMORY.md) · [桌面交互](DESKTOP_UX.md) · [复盘库](REVIEW_LIBRARY.md) · [开发手册](../development.md)
+[个人记忆](MEMORY.md) · [桌面交互](DESKTOP_UX.md) · [动效设计提示词](MOTION.md) · [复盘库](REVIEW_LIBRARY.md) · [开发手册](../development.md)
 
 TradeMemory 是个人交易者的桌面对话工作区。用户可以粘贴行情截图，核对入场条件，查找相似交易，并在收盘后沿用同一段对话完成复盘。让结论、证据和下一步操作易于找到，让技术细节按需出现。
 
