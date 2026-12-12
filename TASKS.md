@@ -30,8 +30,19 @@
 - [x] 更新 README、使用与开发手册、设计规范、发布说明和版本号
 - [x] 前端构建、布局、桌面与开发手册全部本地回归
 - [x] Windows 构建、MSI 解包、首次启动及重启
-- [ ] 检查链接、差异、凭据与构建产物，提交并推送 main
-- [ ] 核对远程提交，推送 v1.0.0 标签，跟踪工作流
-- [ ] 核验最新 Release、说明、MSI、EXE 和 SHA256
+- [x] 检查链接、差异、凭据与构建产物，提交并推送 main
+- [x] 核对远程提交，推送 v1.0.0 标签，跟踪工作流
+- [x] 核验最新 Release、说明、MSI、EXE 和 SHA256
 
 行情 API 与内置 K 线留待后续版本。真实模型和实际安装验收按项目规约单独授权。
+
+## 发布验收记录
+
+- [代码提交 6d6f22a](https://github.com/Avery0606/tradeMemory/commit/6d6f22abec2d4d7002286b2de60420010cd01d56) 已通过前端构建、开发手册 14 组本地检查、MSI 解包和两次桌面启动。
+- [Windows release](https://github.com/Avery0606/tradeMemory/actions/runs/48995347476) 的构建与发布任务均成功。
+- [v1.0.0 正式版](https://github.com/Avery0606/tradeMemory/releases/tag/v1.0.0) 已核对发布说明，下载三个附件并逐项校验。
+
+| 远程文件 | SHA256 |
+|---|---|
+| TradeMemory-1.0.0-x64.msi | `4b21cfd7d8b7c1d7aec80eb231c04af5ad0839027f77999c9a8cc957f619cfc6` |
+| TradeMemory.exe | `6df6485bd7cdc4ca01c01416ffce825e6ee499dd45057948ca711849c472fd40` |
