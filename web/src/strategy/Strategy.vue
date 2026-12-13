@@ -109,7 +109,7 @@ function evidence(key:string,event:MouseEvent){
             <template v-if="confirm">
               <span>{{confirm==='reject'?'放弃这份建议？':'确认将所选内容发布为新版本？历史版本会保留。'}}</span>
               <button class="outline" @click="confirm=''">取消</button>
-              <button class="primary" @click="decide(confirm)">确认</button>
+              <button class="primary" @click="decide(confirm)">{{confirm==='reject'?'确认放弃':confirm==='restore'?'确认恢复':'确认采纳'}}</button>
             </template>
             <template v-else>
               <button v-if="draft" class="outline" :disabled="busy" @click="decide('reject')">放弃建议</button>
@@ -120,7 +120,7 @@ function evidence(key:string,event:MouseEvent){
         </template>
         <template v-else-if="!busy">
           <h3>暂无生效策略</h3>
-          <p>可以上传已有的 Markdown 文件，也可以和 AI 聊聊你的交易方法。</p>
+          <p>上传 Markdown 文件，或在对话里描述你的交易方法。</p>
           <button class="primary" @click="panel?.close();$emit('start')">在对话中整理策略</button>
         </template>
       </section>

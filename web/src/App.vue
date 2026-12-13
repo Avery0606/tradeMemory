@@ -11,7 +11,7 @@ import type {Trade} from './journal/trades'
 import Sidebar from './chat/Sidebar.vue'
 import BrandMark from './ui/BrandMark.vue'
 import IconButton from './ui/IconButton.vue'
-import {ArrowDown,PanelLeftOpen,X,ArrowLeft,RefreshCw} from 'lucide-vue-next'
+import {ArrowDown,PanelLeftOpen,X,ArrowLeft,TextCursorInput} from 'lucide-vue-next'
 import RunRecords from './observability/RunRecords.vue'
 import ModelSettings from './settings/ModelSettings.vue'
 import MaterialCard from './materials/MaterialCard.vue'
@@ -295,12 +295,12 @@ onUnmounted(()=>{
         <IconButton v-if="!visible" id="nav-toggle" label="打开会话栏" @click="visible=true"><PanelLeftOpen/></IconButton>
         <h1 v-if="view?.turns.length" :title="title">{{title}}</h1>
         <IconButton v-if="view?.turns.length && hasModelSettings" class="refresh-title"
-          :label="titling.has(active)?'正在生成标题':'根据对话生成标题'" :aria-busy="titling.has(active)"
-          :disabled="titling.has(active)||!!running||switching||view.busy" @click="refreshTitle"><RefreshCw/></IconButton>
+          :label="titling.has(active)?'正在生成标题':'用 AI 重新生成对话标题'" :aria-busy="titling.has(active)"
+          :disabled="titling.has(active)||!!running||switching||view.busy" @click="refreshTitle"><TextCursorInput/></IconButton>
         <MemorySettings v-if="view?.turns.length&&hasModelSettings" :key="active" :session="active" :disabled="!!running||view.busy"/>
       </header>
       <section id="stream" ref="stream" aria-label="对话消息" @scroll="trackPosition">
-        <div v-if="!view?.turns.length" class="empty"><BrandMark hero :ready="ready&&!platform&&!journal"/><h2>聊聊这笔交易</h2>
+        <div v-if="!view?.turns.length" class="empty"><BrandMark hero :ready="ready&&!platform&&!journal"/><h2>想复盘哪笔交易？</h2>
           <div v-if="hasModelSettings" class="first-steps">
             <button @click="guide('请一次问我一个问题，了解我的交易习惯和分析方法。')">了解我的交易习惯</button>
             <button @click="guideFiles?.click()">导入策略或历史交易</button>

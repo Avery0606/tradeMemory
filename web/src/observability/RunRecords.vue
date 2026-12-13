@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { api, desktop } from '../bridge'
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
-import { Activity, List, ChartColumn, CircleAlert, Cpu, Expand, RefreshCw, Wrench, X } from 'lucide-vue-next'
+import { Activity, ArrowLeft, ChartColumn, CircleAlert, Cpu, Expand, RefreshCw, Wrench, X } from 'lucide-vue-next'
 import IconButton from '../ui/IconButton.vue'
 import Overview from './Overview.vue'
 import TraceList from './TraceList.vue'
@@ -169,7 +169,7 @@ defineExpose({open,refresh})
       <header class="ob-row ob-head">
         <div class="ob-row">
           <slot name="navigation"/>
-          <IconButton v-if="full" label="返回列表" @click="back"><List/></IconButton>
+          <IconButton v-if="full" label="返回列表" @click="back"><ArrowLeft/></IconButton>
           <h1 :title="full ? title : ''">{{full ? title : '可观测平台'}}</h1>
         </div>
         <div class="ob-row">
@@ -177,7 +177,7 @@ defineExpose({open,refresh})
             <option value="1">今天</option><option value="7">最近 7 天</option><option value="30">最近 30 天</option>
             <option value="all">全部时间</option><option value="custom">自定义</option>
           </select>
-          <IconButton label="刷新" :disabled="full?pending:loading" @click="full?reloadDetail():refresh()"><RefreshCw :class="{spinner:full?pending:loading}"/></IconButton>
+          <IconButton :label="full?'刷新调用详情':'刷新运行记录'" :disabled="full?pending:loading" @click="full?reloadDetail():refresh()"><RefreshCw :class="{spinner:full?pending:loading}"/></IconButton>
         </div>
       </header>
       <template v-if="full">

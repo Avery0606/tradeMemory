@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { play, highlight } from '../ui/motion'
 import { computed, nextTick, ref, onMounted } from 'vue'
-import { ArrowUpRight, CircleAlert, Copy, Cpu, MessagesSquare, Wrench, X } from 'lucide-vue-next'
+import { ArrowUpRight, CircleAlert, Copy, Cpu, MessagesSquare, Wrench, ArrowLeft } from 'lucide-vue-next'
 import MessageFlow from './MessageFlow.vue'
 import { kinds, resultFor, tools } from './flow'
 import NodeDetail from './NodeDetail.vue'
@@ -114,7 +114,7 @@ async function copy() {
           </button>
         </div>
         <div ref="node" class="ob-inspector">
-          <button v-if="selection" class="ob-link" @click="select()"><X/> 返回整轮对话</button>
+          <button v-if="selection" class="ob-link" @click="select()"><ArrowLeft/> 返回整轮对话</button>
           <MessageFlow :related="related" v-if="!selection" :run="run"/>
           <NodeDetail v-else :key="selection.key" :action="selection.action" :request="selection.request" :parent="parent" :tool-result="result" />
         </div>

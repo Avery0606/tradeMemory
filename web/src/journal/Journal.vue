@@ -149,7 +149,7 @@ watch(filtered,()=>limit.value=24)
           <div title="平均盈利 ÷ 平均亏损绝对值"><small>盈亏比</small><Metric :value="summary.ratio"/></div>
           <div><small>交易笔数</small><Metric :value="summary.total" format="count"/></div>
         </section>
-        <small class="caption"><template v-if="!tab&&(day||symbol||filter||query)">当前筛选 · </template>{{summary.wins}} 胜 · {{summary.losses}} 负 · {{summary.known-summary.wins-summary.losses}} 平　{{summary.total-summary.known}} 笔盈亏未知，未计入收益与胜率</small>
+        <small class="caption"><template v-if="!tab&&(day||symbol||filter||query)">当前筛选 · </template>{{summary.wins}} 胜 · {{summary.losses}} 负 · {{summary.known-summary.wins-summary.losses}} 平<template v-if="summary.total>summary.known"> · {{summary.total-summary.known}} 笔盈亏未知，未计入收益与胜率</template></small>
         <section v-if="tab===1" class="calendar">
           <small v-for="w in '一二三四五六日'" :key="w">周{{w}}</small>
           <button v-for="(cell,i) in calendar" :key="cell.key" :style="cell.style" :disabled="!cell.data" :class="tone(cell.data?.net)"
@@ -160,7 +160,7 @@ watch(filtered,()=>limit.value=24)
         <Performance v-else-if="tab===2" :rows="selected" :unit="unit" @filter="drill('',$event)"/>
         <section v-else>
           <div class="bar filters">
-            <button v-if="day||symbol" class="outline date-selection" @click="clear">{{day||symbol}} <X/></button>
+            <button v-if="day||symbol" class="outline date-selection" title="清除筛选" @click="clear">{{day||symbol}} <X/></button>
             <input v-model="query" type="search" aria-label="搜索交易" placeholder="搜索品种、标签、笔记"/>
             <select v-model="filter" aria-label="交易筛选"><option v-for="(f,i) in ['全部交易','盈利','亏损','无截图','盈亏未知']" :key="f" :value="i">{{f}}</option></select>
             <select v-model="order" aria-label="交易排序"><option v-for="(o,i) in ['最近交易','盈利最高','亏损最多']" :key="o" :value="i">{{o}}</option></select>
@@ -191,9 +191,9 @@ watch(filtered,()=>limit.value=24)
         </div>
         <div class="bar result"><span>{{current.day}}</span><b :class="tone(current.pnl)">{{money(current.pnl)}} {{current.unit}}</b></div>
         <div class="prices"><span><small>入场价</small>{{number(current.entry,8)}}</span><span><small>出场价</small>{{number(current.exit,8)}}</span></div>
-        <small>{{current.tags.join(' · ')}}</small><p class="trade-note">{{current.note||'未添加复盘笔记'}}</p>
+        <small v-if="current.tags.length">{{current.tags.join(' · ')}}</small><p class="trade-note">{{current.note||'未添加复盘笔记'}}</p>
         <small v-if="current.images.length>current.files.length">部分原图暂不可用。</small>
-        <footer class="bar"><button v-if="sessions.includes(current.session)" class="outline" @click="dialog?.close();emit('locate',current.session,current.turn)">原对话</button>
+        <footer class="bar"><button v-if="sessions.includes(current.session)" class="outline" @click="dialog?.close();emit('locate',current.session,current.turn)">查看原对话</button>
           <small v-else>原对话已删除</small>
           <button class="primary" @click="dialog?.close();emit('chat',current)"><MessageSquareText/>让 AI 编辑</button></footer>
       </template>

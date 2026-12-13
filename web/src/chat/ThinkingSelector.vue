@@ -38,20 +38,20 @@ function choose(level:string,close:()=>void){
     <template #trigger="{toggle,shown}">
       <button class="thinking-trigger" :class="{enabled}" :aria-expanded="shown" :disabled="switching"
         :aria-label="'思考模式 · '+captions[active]" :title="'思考模式 · '+captions[active]" @click="open($event,toggle)">
-        <Brain/><span>思考 · </span>{{captions[active]}}<ChevronDown class="caret"/>
+        <Brain/><span>思考</span>{{captions[active]}}<ChevronDown class="caret"/>
       </button>
     </template>
     <template #default="{close,place}">
       <div class="thinking-menu">
-        <small>思考模式</small>
+        <small>{{profile.label}} · 思考模式</small>
         <button data-effort="default" :aria-pressed="active==='default'" @click="choose('default',close)">
-          <CircleDashed/>跟随模型默认值<Check v-if="active==='default'"/>
+          <CircleDashed/>跟随模型<Check v-if="active==='default'"/>
         </button>
         <button data-effort="off" :aria-pressed="active==='off' && !custom" @click="choose('off',close)">
           <Power/>关闭思考<Check v-if="active==='off' && !custom"/>
         </button>
         <div class="levels">
-          <small v-if="!levels.includes('on')">开启思考并选择强度</small>
+          <small v-if="!levels.includes('on')">思考强度</small>
           <div>
             <button v-for="level in levels" :key="level" :data-effort="level"
               :aria-pressed="level===active && !custom" @click="choose(level,close)">
@@ -70,7 +70,7 @@ function choose(level:string,close:()=>void){
               <button v-for="(item,id) in protocols" :key="id" :data-protocol="id" :aria-pressed="protocol===id"
                 @click="protocol=String(id);nextTick(place)">{{item.label}}</button>
             </div>
-            <small>按服务商支持的格式选择，点击上方模式后生效。{{protocol==='effort'?'通用格式使用 reasoning_effort。':''}}</small>
+            <small>选择格式后，点上方档位生效。{{protocol==='effort'?'通用格式使用 reasoning_effort。':''}}</small>
           </div>
         </div>
       </div>
@@ -79,13 +79,14 @@ function choose(level:string,close:()=>void){
 </template>
 <style scoped>
 .thinking-trigger{flex:none;display:flex;align-items:center;gap:4px;padding:6px 9px;min-height:34px;
-  font-size:13px;border-radius:20px;background:var(--canvas);color:var(--muted)}
-.thinking-trigger.enabled,.thinking-menu [aria-pressed=true]{color:var(--accent);background:var(--tint);font-weight:500}
+  font-size:13px;color:var(--muted)}
+.thinking-trigger.enabled{color:var(--accent)}
+.thinking-menu [aria-pressed=true]{color:var(--accent);background:var(--tint);font-weight:500}
 .thinking-trigger svg{width:16px;margin-right:2px}
 .caret.lucide{width:13px;margin:0 0 0 1px;transition:transform .18s}
 [aria-expanded=true] .caret{transform:rotate(180deg)}
 .thinking-menu{width:min(268px,calc(100vw - 32px))}
-.thinking-menu small{display:block;padding:7px 10px}
+.thinking-menu small{display:block;padding:7px 10px;overflow-wrap:anywhere}
 .thinking-menu button{padding-inline:10px}
 .thinking-menu button svg+svg{margin-left:auto}
 .levels{margin:4px 0 8px}
@@ -99,5 +100,5 @@ b:last-child{height:13px}
 b.lit{opacity:1}
 .protocol{border-top:1px solid var(--border);padding-top:4px;color:var(--muted);font-size:12px}
 .formats{margin-top:5px}
-@media(max-width:420px){.thinking-trigger span{display:none}}
+@media(max-width:480px){.thinking-trigger span{display:none}}
 </style>

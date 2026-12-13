@@ -2,7 +2,7 @@
 import { play } from '../ui/motion'
 import { api, type Profiles, type StorageLocation } from '../bridge'
 import { computed, nextTick, ref } from 'vue'
-import { Folder, Brain, Activity, Check, HardDrive, Palette, Server, Settings, SlidersHorizontal, X } from 'lucide-vue-next'
+import { Folder, Brain, Activity, Check, HardDrive, Server, Settings, SlidersHorizontal, X } from 'lucide-vue-next'
 import IconButton from '../ui/IconButton.vue'
 import MemorySettings from './MemorySettings.vue'
 import BridgeProbe from './BridgeProbe.vue'
@@ -12,12 +12,11 @@ import { usePreferences } from './usePreferences'
 const props = defineProps<{ profiles: Profiles }>()
 const emit = defineEmits<{ documents:[]; changed: [profiles: Profiles] }>()
 const tabs = [
-  { id: 'models', title: '模型与服务商', icon: Server },
+  { id: 'models', title: '模型与服务商', short: '模型', icon: Server },
   { id: 'general', title: '通用', icon: SlidersHorizontal },
   { id: 'memory', title: '记忆', icon: Brain },
-  { id: 'appearance', title: '外观与交互', icon: Palette },
   { id: 'data', title: '本地数据', icon: HardDrive },
-  { id: 'diagnostics', title: '高级与诊断', icon: Activity },
+  { id: 'diagnostics', title: '连接诊断', icon: Activity },
 ] as const
 const palettes = [{ id: 'warm', label: '暖灰' }, { id: 'neutral', label: '清白' }] as const
 const sizes = [15, 16, 18] as const
@@ -122,7 +121,7 @@ defineExpose({ open })
           <h2>设置</h2>
           <button v-for="item in tabs" :key="item.id" :data-tab="item.id"
             :aria-current="tab === item.id ? 'page' : undefined" @click="select(item.id)">
-            <component :is="item.icon" :size="16" />{{ item.title }}
+            <component :is="item.icon" :size="16" /><span>{{ item.title }}</span><span class="compact">{{ 'short' in item ? item.short : item.title }}</span>
           </button>
         </nav>
         <section class="pane" aria-labelledby="model-title">
@@ -134,22 +133,16 @@ defineExpose({ open })
             <ModelEditor ref="editor" v-show="tab === 'models'" :profiles="profiles"
               @confirm="confirm" @changed="emit('changed', $event)" @diagnose="select('diagnostics')" />
             <div v-show="tab === 'general'" class="tab-content">
-              <label class="row">文件工具审批
+              <label class="row">操作审批
                 <select id="approval-mode" :value="mode" :disabled="updatingMode || !mode" @change="approvalMode">
                   <option value="" disabled>未读取</option>
                   <option value="ask">始终询问</option><option value="review">帮我审批</option>
                 </select>
               </label>
               <p v-if="modeError" role="alert">{{ modeError }} <button class="outline" @click="approvalMode()">重试</button></p>
-              <p>始终询问会逐次暂停。选择帮我审批后，AI 可放行普通笔记的新建，高风险或无法判断的操作仍由你决定。</p>
-              <p>读取 .env、删除生效系统都需要本人批准。</p>
-              <h3>输入快捷键</h3>
-              <div class="row">发送消息<kbd>Enter</kbd></div>
-              <div class="row">插入换行<kbd>Shift + Enter</kbd></div>
-              <div class="row">粘贴截图<kbd>Ctrl + V</kbd></div>
-            </div>
-            <MemorySettings v-if="tab === 'memory'" />
-            <div v-show="tab === 'appearance'" class="tab-content">
+              <p>“帮我审批”允许 AI 放行低风险操作。高风险或无法判断时仍会询问你。</p>
+              <p>读取 .env、删除生效策略仍需你批准。</p>
+              <h3>外观</h3>
               <div class="row">配色
                 <div class="options" role="group" aria-label="配色">
                   <button v-for="item in palettes" :key="item.id" :aria-pressed="preferences.palette === item.id"
@@ -163,9 +156,17 @@ defineExpose({ open })
               </div>
               <div class="preview">说说你的交易想法…</div>
               <label class="row">减少动态效果<input class="toggle" type="checkbox" role="switch" v-model="preferences.reduced"></label>
-              <p>开启后关闭界面动画。关闭时遵循系统的动态效果偏好。</p>
+              <p>关闭时跟随系统设置。</p>
               <p v-if="volatile" role="alert">无法存储偏好，本次更改仅对当前窗口有效。</p>
+              <details class="shortcuts">
+                <summary>快捷键</summary>
+                <div class="row">搜索会话<kbd>Ctrl + K</kbd></div>
+                <div class="row">发送消息<kbd>Enter</kbd></div>
+                <div class="row">换行<kbd>Shift + Enter</kbd></div>
+                <div class="row">粘贴截图<kbd>Ctrl + V</kbd></div>
+              </details>
             </div>
+            <MemorySettings v-if="tab === 'memory'" />
             <div v-show="tab === 'data'" class="tab-content">
               <template v-if="storage">
                 <div class="row">本地会话<strong>{{ storage.sessions }}</strong></div>
@@ -177,7 +178,7 @@ defineExpose({ open })
                 <h3>存储位置</h3>
                 <div class="path current-path"><span ref="folder"><Folder/></span>当前目录 · {{ location.root }}</div>
                 <p v-if="choosing" role="status">{{location.pending?'正在取消迁移…':'正在选择并检查目录…'}}</p>
-                <p>会话、附件、复盘、策略和记忆保存在一起。记忆库位于此目录下的 .trade-state/memory.sqlite3。</p>
+                <p>会话、附件、复盘、策略和记忆保存在一起。</p>
                 <template v-if="location.enabled">
                   <p v-if="location.pending" role="status" class="path">关闭所有窗口后重新启动，将自动迁移至 {{ location.pending }}</p>
                   <p v-else>请选择专用的本地空文件夹。下次启动时自动迁移，校验通过后清理原文件。</p>
@@ -188,9 +189,8 @@ defineExpose({ open })
                 <p v-if="locationError || location.notice" role="status" class="path">{{ locationError || location.notice }}</p>
               </template>
               <h3>数据保留</h3>
-              <p>可在侧栏会话菜单中删除对话。删除前会列出具体影响，文档引用的原始消息和附件会保留。</p>
-              <h3>发送给模型的数据</h3>
-              <p>每轮对话会将生效交易系统的完整正文发送到所选端点。提交前请检查消息及附件中的敏感信息。</p>
+              <p>删除对话后，文档引用的原始消息和附件仍会保留。</p>
+
             </div>
             <BridgeProbe v-show="tab === 'diagnostics'" :profile="active" :editing="!!editor?.pending" @configure="select('models')" />
           </div>
@@ -228,6 +228,7 @@ defineExpose({ open })
 .settings-frame { height: 100%; display: grid; grid-template-columns: 196px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) }
 .settings-frame h2, .confirm-settings h2 { font-size: 19px; font-weight: 600; margin: 0; line-height: 1.4 }
 .tabs { padding: 26px 13px; overflow: auto; background: var(--sidebar); display: flex; flex-direction: column; gap: 5px }
+.tabs .compact { display:none }
 .tabs h2 { margin: 0 11px 18px }
 .tabs button { display: flex; align-items: center; gap: 11px; font-size: 14px; padding: 10px 12px; color: var(--muted); border-radius: 9px; white-space: nowrap }
 .tabs button:hover { color: var(--ink); background: var(--canvas) }
@@ -249,7 +250,9 @@ kbd { border-radius: 5px; padding: 3px 6px; font-family: inherit }
 .current-path{padding:10px 12px;border-radius:8px;background:var(--canvas)}
 .current-path span{display:inline-block;color:var(--accent);margin-right:8px;transform-origin:bottom}
 .path { overflow-wrap: anywhere; user-select: text }
-.preview { margin: 20px 0; padding: 20px; font-size: var(--message-size,16px); border-radius: 12px; background: var(--canvas) }
+.shortcuts { margin-top: 20px }
+.shortcuts summary { cursor: pointer; font-weight: 500 }
+.preview { margin: 12px 0; padding: 14px; font-size: var(--message-size,16px); border-radius: 12px; background: var(--canvas) }
 input.toggle { appearance: none; margin: 0; padding: 3px; cursor: pointer; border: 0; width: 38px; height: 22px; background: var(--muted); border-radius: 20px; transition: background 160ms }
 .toggle::before { content: ''; display: block; border-radius: 50%; width: 16px; height: 16px; transition: transform 160ms; background: white }
 input.toggle:checked { background: var(--accent) }
@@ -259,9 +262,10 @@ input.toggle:checked { background: var(--accent) }
 .confirm-settings .primary { background: var(--danger) }
 @media (max-width: 720px) {
   .settings-frame { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) }
-  .tabs { flex-direction: row; padding: 10px }
-  .tabs h2, .tabs svg { display: none }
-  .tabs button { font-size: 13px; padding: 9px }
+  .tabs { flex-direction: row; padding: 8px; flex-wrap: wrap; gap: 2px }
+  .tabs h2, .tabs svg, .tabs button span:first-of-type { display: none }
+  .tabs .compact { display:inline }
+  .tabs button { font-size: 13px; padding: 8px 6px }
   .pane header { padding: 14px 18px 10px }
   .contents { padding: 4px 18px 18px }
 }

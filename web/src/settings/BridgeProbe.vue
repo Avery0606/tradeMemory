@@ -49,7 +49,7 @@ async function echo() {
   <div id="diagnostics">
     <h3>模型检测<span v-if="profile">{{ profile.label }}</span></h3>
     <p v-if="!profile?.has_key">请先 <button class="configure" @click="$emit('configure')">配置模型与密钥</button>。</p>
-    <p v-else>每次测试都会向当前使用的模型发送测试内容，可能产生费用。</p>
+    <p v-else>测试会调用当前模型，可能产生费用。</p>
     <div v-for="check in checks" :key="check.id" class="model-check">
       <span><component :is="check.icon" :size="16" />{{ check.label }}</span>
       <output :class="{ failed: results[check.id]?.ok === false }" :data-result="check.id">
@@ -62,11 +62,11 @@ async function echo() {
       </button>
     </div>
     <h3>桌面连接</h3>
-    <p v-if="ready">发送一段文本，检查本机桌面服务能否原样返回。</p>
+    <p v-if="ready">仅测试本机通信，不调用模型。</p>
     <form v-if="ready" class="probe" @submit.prevent="echo">
       <input id="probe-input" aria-label="测试文本" v-model="value" autocomplete="off" :disabled="echoPending" @input="result = error = ''">
       <button id="probe-submit" class="outline" :disabled="echoPending || !value.length">
-        {{ echoPending ? '等待返回…' : '测试连接' }}
+        {{ echoPending ? '等待返回…' : '测试本机通信' }}
       </button>
       <span v-if="error" class="failed" role="alert">{{ error }}</span>
       <output id="probe-result" aria-label="桌面返回值">{{ result }}</output>

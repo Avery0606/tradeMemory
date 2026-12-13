@@ -86,7 +86,7 @@ defineExpose({search})
           </button>
           <Popup v-if="ready" label="会话操作">
             <template #trigger="{toggle,shown}">
-              <IconButton class="more" label="会话操作" :aria-expanded="shown" @click="toggle"><Ellipsis/></IconButton>
+              <IconButton class="more" :label="'会话操作 · '+s.title" :aria-expanded="shown" @click="toggle"><Ellipsis/></IconButton>
             </template>
             <template #default="{close}">
               <button @click="close();emit('edit',s.id,null,!s.pinned)"><PinOff v-if="s.pinned"/><Pin v-else/>{{s.pinned?'取消置顶':'置顶'}}</button>
@@ -105,7 +105,7 @@ defineExpose({search})
   <Teleport to="body">
     <dialog ref="searchDialog" class="search" aria-label="搜索会话" @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)">
       <header><Search/><input v-model="query" autofocus aria-label="搜索会话标题" placeholder="搜索会话标题" @input="index=0" @keydown.enter.prevent="select(results[index]?.id)">
-        <IconButton label="关闭" @click="searchDialog?.close()"><X/></IconButton></header>
+        <IconButton label="关闭搜索" @click="searchDialog?.close()"><X/></IconButton></header>
       <div role="listbox" aria-label="会话">
         <button v-for="(s,i) in results" :key="s.id" class="nav-link" role="option" :aria-selected="index===i" @click="select(s.id)">
           <template v-if="query.trim()">{{s.title.slice(0,s.title.toLowerCase().indexOf(query.trim().toLowerCase()))}}<mark>{{s.title.slice(s.title.toLowerCase().indexOf(query.trim().toLowerCase()),s.title.toLowerCase().indexOf(query.trim().toLowerCase())+query.trim().length)}}</mark>{{s.title.slice(s.title.toLowerCase().indexOf(query.trim().toLowerCase())+query.trim().length)}}</template>

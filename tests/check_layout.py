@@ -23,20 +23,28 @@ with TemporaryDirectory() as folder, sync_playwright() as driver:
       open_version:async id=>({id,content:'# 我的交易策略\\n'+(id==='two'?'等待确认':'先观察')}),
       strategy_diff:async()=>[{kind:'修改',before:'先观察',after:'等待确认'}],
       decide_strategy:async(op,base,target)=>{window.restore=[op,base,target];return {ok:true}},
+      approval_mode:async()=> 'ask', echo:async value=>value,
       versions:async()=>[],
       storage_location:async()=>({root:'C:/TradeMemory',enabled:true,pending:'',notice:''}),
       change_location:async cancel=>({root:'C:/TradeMemory',enabled:true,pending:cancel?'':'D:/'+'资料'.repeat(50),notice:''}),
       memory_status:async()=>({auto:false,pending:3,materials:1}),
       archive_memory:async()=>({running:false,completed:3,total:3,pending:0,materials:0}),
       auto_memory:async auto=>({auto,pending:3,materials:1}),
-      list_sessions:async()=>[session], get_session:async()=>({turns:[{user:{turn:'b',text:'回顾今天的交易'},reply:{...run,text:'## 复盘\\n已经完成。',stages:['已加载 1 个附件'],thoughts:{0:{text:'测试模型输出',summary:false}}}}]}),
+      list_sessions:async()=>[session], get_session:async()=>({turns:[{user:{turn:'b',text:'回顾今天的交易'},reply:{...run,
+        actions:[{...run.actions[0],name:'search_memory',text_offset:2},
+          {id:'two',name:'show',status:'complete',text_offset:2,display:{statistics:[{unit:'USDT',known:0,count:1,wins:0,losses:0,pnl:'0'}]}}],
+        text:'📎好## 复盘\\n已经完成。',stages:['已加载 1 个附件'],thoughts:{0:{text:'测试模型输出',summary:false}}}}]}),
       run_index:async()=>[run],run_records:async()=>[run],model_settings:async()=>({}),
-      model_profiles:async()=>({active:'a',profiles:[{id:'a',label:'Test',model:'Test',protocol:'deepseek',efforts:['high'],effort:'high'}]}),
-      update_profile:async(action,values)=>({active:'a',profiles:[{id:'a',label:'Test',model:'Test',protocol:'deepseek',efforts:['off','high','max'],...values}]})
+      model_profiles:async()=>({active:'a',profiles:[{id:'a',label:'用于测试超长模型名称的配置 · Very long model name for narrow screens',model:'Test',protocol:'deepseek',efforts:['high'],effort:'high'}]}),
+      update_profile:async(action,values)=>({active:'a',profiles:[{id:'a',label:'用于测试超长模型名称的配置 · Very long model name for narrow screens',model:'Test',protocol:'deepseek',efforts:['off','high','max'],...values}]})
     }}""")
     page.goto(bundle.as_uri())
     page.set_default_timeout(4000)
     page.locator('.reply').wait_for()
+    assert 'NaN' not in page.locator('.presentation').inner_text()
+    assert page.locator('.reply-text').first.inner_text() == '📎好'
+    assert page.locator('.actions').first.inner_text().startswith('检索记忆')
+    assert page.locator('.actions + .presentation + .reply-text h2').inner_text() == '复盘'
     def check(label):
         page.wait_for_timeout(120)
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'), label
@@ -46,6 +54,8 @@ with TemporaryDirectory() as folder, sync_playwright() as driver:
         page.set_viewport_size(dict(width=width,height=820))
         page.locator('#draft').fill('保留输入')
         check(f'chat{width}')
+        assert page.locator('.compose-tools').evaluate('e=>e.scrollWidth<=e.clientWidth')
+        assert page.locator('.selector span').evaluate('e=>e.clientWidth>40')
         page.locator('.selector').click()
         page.keyboard.press('Escape')
         page.locator('.thinking-trigger').click()
@@ -77,6 +87,17 @@ with TemporaryDirectory() as folder, sync_playwright() as driver:
             page.locator('#nav-toggle').click()
         page.locator('#model-settings').click()
         check(f'settings{width}')
+        assert page.locator('.model-settings .tabs').evaluate('e=>e.scrollWidth<=e.clientWidth')
+        page.locator('[data-tab=general]').click()
+        page.locator('#approval-mode:enabled').wait_for()
+        check(f'general{width}')
+        page.locator('.shortcuts summary').click()
+        page.locator('.shortcuts kbd').first.wait_for()
+        page.locator('.shortcuts summary').click()
+        page.locator('[data-tab=diagnostics]').click()
+        page.locator('#probe-submit').click()
+        assert page.locator('#probe-result').inner_text() == 'TradeMemory'
+        check(f'diagnostics{width}')
         page.locator('[data-tab=data]').click()
         page.get_by_role('button',name='选择文件夹').click()
         page.get_by_text('关闭所有窗口后重新启动',exact=False).wait_for()
@@ -105,8 +126,8 @@ with TemporaryDirectory() as folder, sync_playwright() as driver:
     page.emulate_media(reduced_motion='no-preference')
     page.locator('.stages summary').click()
     assert page.locator('.stages').evaluate("e => e.open")
-    page.locator('.actions summary').click()
-    assert page.locator('.actions details').evaluate("e => e.open")
+    page.locator('.actions summary').first.click()
+    assert page.locator('.actions details').first.evaluate("e => e.open")
     page.locator('.selector').click()
     assert page.locator('.popup:popover-open').evaluate("e=>getComputedStyle(e).animationName") == 'appear'
     page.keyboard.press('Escape')

@@ -2,7 +2,7 @@
 import { play } from '../ui/motion'
 import { canSend, type SessionView } from './useConversations'
 import {computed, nextTick, onMounted, onUnmounted, ref, watch} from 'vue'
-import {ArrowUp,Plus,Square,X} from 'lucide-vue-next'
+import {ArrowUp,Paperclip,Square,X} from 'lucide-vue-next'
 import type {Material,Profiles} from '../bridge'
 import IconButton from '../ui/IconButton.vue'
 import MaterialCard from '../materials/MaterialCard.vue'
@@ -74,13 +74,15 @@ defineExpose({focus,resize})
     </div>
     <small v-if="view?.importing" role="status">正在导入附件…</small>
     <textarea v-if="view" :key="active" id="draft" ref="draft" v-model="view.draft" rows="1" aria-label="消息"
-      :placeholder="running?'继续补充你的想法…':'发一张行情截图，或说说这笔交易…'" @keydown="onKey"
+      :placeholder="running?'可先写下一条消息…':'粘贴截图，或描述交易…'" @keydown="onKey"
       @compositionstart="composing=true" @compositionend="composing=false"/>
     <textarea v-else id="draft" rows="1" aria-label="消息" readonly placeholder="在桌面窗口中开始对话"/>
     <div class="compose-tools">
       <input ref="picker" hidden type="file" multiple accept=".png,.jpg,.jpeg,.txt,.md" @change="picked">
-      <IconButton label="添加附件" :disabled="!view" @click="pick"><Plus/></IconButton>
-      <ModelSelector v-if="models" :profiles="profiles" :switching="switching" @select="(...args)=>emit('select',...args)" @manage="emit('manage')"/>
+      <IconButton label="添加附件" :disabled="!view" @click="pick"><Paperclip/></IconButton>
+      <div v-if="models" class="model-controls" role="group" aria-label="对话模型与思考强度">
+        <ModelSelector :profiles="profiles" :switching="switching" @select="(...args)=>emit('select',...args)" @manage="emit('manage')"/>
+      </div>
       <IconButton :class="running?'stop':'send'" :label="running?'停止生成':'发送'" :disabled="running?view?.busy:disabled"
         @click="running?emit('stop'):submit()">
         <ArrowUp class="arrow"/><Square class="square" fill="currentColor"/>
@@ -96,9 +98,11 @@ defineExpose({focus,resize})
   font:inherit;font-size:var(--message-size,16px);line-height:1.55;background:none;field-sizing:content}
 #draft::placeholder{color:#817f75}
 .compose-tools,.import-errors{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:8px}
-.compose-tools>.icon{border-radius:50%}
-.compose-tools>.icon:first-of-type{margin-right:auto;border:1px solid var(--border)}
-.compose-tools>.icon:first-of-type svg{width:21px;height:21px}
+.model-controls{display:flex;align-items:center;min-width:0;background:var(--canvas);border-radius:10px;color:var(--muted)}
+.compose-tools>.icon{border-radius:50%;flex:none}
+.compose-tools>.icon:last-of-type{margin-left:auto}
+.compose-tools{justify-content:flex-start;gap:6px}
+.compose-tools>.icon:first-of-type svg{width:19px;height:19px}
 .send,.stop{background:var(--accent);color:white;display:grid;place-items:center}
 .send:disabled{background:var(--hover);color:var(--muted);opacity:.75}
 .send:not(:disabled):hover,.stop:not(:disabled):hover{background:#982f08;color:white}

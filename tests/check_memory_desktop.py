@@ -66,7 +66,7 @@ def check(root, server):
         t.click(".strategy nav button:last-child")
         t.wait("!!document.querySelector('.strategy footer .primary:not(:disabled)')")
         t.click(".strategy footer .primary")
-        t.wait("document.querySelector('.strategy footer .primary').textContent==='确认'")
+        t.wait("document.querySelector('.strategy footer .primary').textContent==='确认恢复'")
         t.click(".strategy footer .primary")
         t.wait("document.querySelector('.strategy header span').textContent.includes('v3')")
         assert bridge._files.current()["content"] == first

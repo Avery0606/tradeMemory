@@ -1,21 +1,12 @@
 <script setup lang="ts">
-import {computed,ref} from 'vue'
+import {ref} from 'vue'
 import {ArrowUpRight,ChevronDown,LibraryBig} from 'lucide-vue-next'
-import type {Reply,TradeLink} from '../bridge'
+import type {TradeLink} from '../bridge'
 import {money,tone} from '../journal/trades'
 
-const props=defineProps<{actions:Reply['actions']}>()
+defineProps<{rows:TradeLink[]}>()
 defineEmits<{open:[id:string]}>()
 const expanded=ref(false)
-const rows=computed(()=>{
-  const found=new Map<string,TradeLink>()
-  for(const action of props.actions){
-    if(action.status!=='complete'||action.name!=='trade_journal')continue
-    for(const row of action.trades??[])found.set(row.trade_id,row)
-    if(action.trade_id)found.delete(action.trade_id)
-  }
-  return [...found.values()]
-})
 </script>
 <template>
   <section v-if="rows.length" class="trade-links" aria-label="相关复盘">

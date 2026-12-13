@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import {computed} from 'vue'
 import ChatMarkdown from '../ui/ChatMarkdown.vue'
-import {BadgeCheck,Check,ChevronRight,CircleAlert,FilePenLine,FileText,FolderOpen,Image,Pause,Search,ShieldCheck,Sparkles,Trash2,Wrench} from 'lucide-vue-next'
+import {BadgeCheck,Check,ChevronRight,CircleAlert,FilePenLine,FileText,FolderOpen,Image,Pause,Search,ShieldCheck,Sparkles,Brain,LibraryBig,History,Trash2,Wrench} from 'lucide-vue-next'
 import type {Reply} from '../bridge'
 const props=defineProps<{reply:Reply}>()
 defineEmits<{version:[id:string];source:[ref:string,event:MouseEvent,line?:number]}>()
 const status={running:'进行中',complete:'已完成',waiting:'等待审批',failed:'失败',stopped:'已停止'}
 const tools:Record<string,[string,typeof Search]>={
-  memory:['记忆',FilePenLine],show:['展示资料',Image],restore_strategy:['恢复策略',FilePenLine],
-  trade_journal:['复盘库',FilePenLine],read:['读取文件',FileText],list:['浏览目录',FolderOpen],search:['搜索资料',Search],grep:['搜索文本',Search],
+  search_memory:['检索记忆',Search],load_skill:['加载技能',LibraryBig],discover_tools:['启用工具',Wrench],
+  memory:['记忆',Brain],show:['展示资料',Image],restore_strategy:['恢复策略',History],
+  trade_journal:['复盘库',LibraryBig],read:['读取文件',FileText],list:['浏览目录',FolderOpen],search:['搜索资料',Search],grep:['搜索文本',Search],
   edit:['编辑文件',FilePenLine],write:['写入文件',FilePenLine],delete:['删除文件',Trash2]
 }
 function tool(name:string):[string,typeof Search]{
@@ -20,11 +21,11 @@ const blocks=computed(()=>{
   const chars=Array.from(r.assessment?'':r.text)
   let start=0
   return [...r.actions,undefined].map((action,i)=>{
-    const end=action?(action.text_offset??0):chars.length
+    const end=action ? Math.min(chars.length,Math.max(start,action.text_offset??start)) : chars.length
     const text=chars.slice(start,end).join('')
     start=end
     const thought=r.thoughts?.[i]
-    const pending=!action&&r.status==='running'&&!r.approval&&!text&&!r.assessment
+    const pending=!action&&r.status==='running'&&!r.approval&&!text.trim()&&!r.assessment
       &&!r.actions.some(a=>a.status==='running'||a.status==='waiting')
     return {action,text,thought,pending}
   })
@@ -37,7 +38,7 @@ const blocks=computed(()=>{
       <div class="steps">{{thought.text}}</div>
     </details>
     <div v-else-if="pending" class="pending" role="status"><Sparkles class="pulse"/><span class="shimmer">生成中…</span></div>
-    <ChatMarkdown v-if="text" :text="text"/>
+    <ChatMarkdown v-if="text.trim()" :text="text"/>
     <ol v-if="action" class="actions">
       <li :data-state="action.status">
         <details>
@@ -52,7 +53,7 @@ const blocks=computed(()=>{
           </summary>
           <div class="steps">
             <p v-if="action.path">{{action.path}} {{action.base}}</p>
-            <p v-if="action.decision">{{action.decision}} · {{action.reason}}</p>
+            <p v-if="action.decision">{{action.decision}}{{action.reason?' · '+action.reason:''}}</p>
             <p>{{action.result||status[action.status]}}</p>
             <pre v-if="action.detail">{{action.detail}}</pre>
             <button v-if="action.version" @click="$emit('version',action.version)">查看版本</button>
@@ -61,12 +62,14 @@ const blocks=computed(()=>{
         </details>
       </li>
     </ol>
+    <slot v-if="action?.status==='complete'" :action="action" :index="i"/>
   </template>
 </template>
 <style scoped>
 .stages,.actions,.pending{font-size:13px;color:var(--muted)}
 .actions{padding:0;list-style:none}
-summary,.pending{width:fit-content;max-width:100%;display:flex;align-items:center;gap:7px;min-height:31px;list-style:none}
+summary,.pending{width:fit-content;max-width:100%;display:flex;align-items:center;gap:6px;min-height:30px;list-style:none}
+summary{cursor:pointer}
 summary:hover{color:var(--ink)}
 summary svg.lucide,.pending svg.lucide{width:15px;height:15px}
 summary .chevron{width:13px;transition:transform .22s}
@@ -74,7 +77,7 @@ details[open]>summary .chevron{transform:rotate(90deg)}
 .steps{margin:4px 0 8px 7px;padding:3px 14px;border-left:2px solid var(--border);line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
 .steps button{color:var(--accent);margin-right:12px}
 pre{max-height:28vh;overflow:auto;white-space:pre-wrap}
-.filename{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.filename{white-space:nowrap;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ok{color:var(--success)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 [data-state=failed] summary{color:var(--danger)}

@@ -2,7 +2,7 @@
 import {play, highlight} from '../ui/motion'
 import {computed,ref,watch} from 'vue'
 import {Activity,ArrowUpRight,BookOpen,Check,Clipboard,Image,LocateFixed,RefreshCcw,ShieldCheck} from 'lucide-vue-next'
-import type {Material,Turn} from '../bridge'
+import type {Material,TradeLink,Turn} from '../bridge'
 import IconButton from '../ui/IconButton.vue'
 import MaterialCard from '../materials/MaterialCard.vue'
 import AgentActivity from './AgentActivity.vue'
@@ -19,6 +19,24 @@ watch(()=>!!r.value.text,visible=>{
 watch(()=>r.value.actions.some(a=>a.status==='complete'&&(a.trades?.length||a.display)),visible=>{
   if(visible)highlight(reply.value?.querySelector('.trade-links header,.presentation button'))
 },{flush:'post'})
+// Keep only the latest match per trade. Explicit cards and direct links take priority.
+const related=computed(()=>{
+  const matches=new Map<string,{index:number;row:TradeLink}>()
+  const cards=new Set<string>()
+  r.value.actions.forEach((action,index)=>{
+    if(action.status!=='complete')return
+    for(const row of action.trades??[])matches.set(row.trade_id,{index,row})
+    if(action.trade_id)cards.add(action.trade_id)
+    for(const row of action.display?.trades??[])cards.add(row.trade_id)
+  })
+  const groups:Record<number,TradeLink[]>={}
+  for(const {index,row} of matches.values()){
+    if(cards.has(row.trade_id))continue
+    const rows=groups[index]??=[]
+    rows.push(row)
+  }
+  return groups
+})
 const assessment=computed(()=>r.value.assessment)
 const review=computed(()=>r.value.close_review)
 const approval=computed(()=>r.value.approval)
@@ -42,14 +60,22 @@ async function copy(){
       <p v-if="user.text" class="user-message">{{user.text}}</p>
     </div>
     <div ref="reply" class="reply" :data-status="r.status">
-      <AgentActivity :key="r.attempt" :reply="r" @version="$emit('version',$event)" @source="(...args)=>$emit('source',...args)"/>
+      <AgentActivity :key="r.attempt" :reply="r" @version="$emit('version',$event)" @source="(...args)=>$emit('source',...args)">
+        <template #default="{action,index}">
+          <Presentation v-if="action.display" :data="action.display"
+            @trade="$emit('trade',$event)" @open="(...args)=>$emit('open',...args)"/>
+          <TradeLinks v-if="related[index]" :rows="related[index]" @open="$emit('trade',$event)"/>
+          <button v-if="action.trade_id && !action.display?.trades?.some(row=>row.trade_id===action.trade_id)"
+            class="outline" @click="$emit('trade',action.trade_id)">{{action.path}} · 查看交易 <ArrowUpRight/></button>
+        </template>
+      </AgentActivity>
       <section v-if="assessment" class="assessment" aria-label="截图规则核对">
         <h2>{{assessment.outcome}}</h2>
         <div v-for="check in assessment.checks" :key="check.rule" class="rule">
           <button class="rule-ref" @click="$emit('version',assessment.version_id,check.rule)">{{check.rule}} · {{r.rules_version}}</button>
           <strong :class="{good:check.status==='命中',bad:check.status==='违反'}">{{check.status}}</strong>
           <span>{{check.evidence}}</span>
-          <IconButton class="evidence-ref" label="查看截图" @click="$emit('source',check.image,$event)"><Image/></IconButton>
+          <IconButton class="evidence-ref" label="查看核对截图" @click="$emit('source',check.image,$event)"><Image/></IconButton>
         </div>
         <p v-if="assessment.question">{{assessment.question}}</p>
         <button v-if="latest" class="outline" :disabled="busy" @click="$emit('review')">收盘复盘<ArrowUpRight/></button>
@@ -74,14 +100,6 @@ async function copy(){
         </div>
       </section>
       <button v-for="item in r.cases" :key="item.id" class="outline case-ref" @click="$emit('version',item.id)">{{item.path}} · {{item.version}}<ArrowUpRight/></button>
-      <template v-for="(action,i) in r.actions" :key="i">
-        <Presentation v-if="action.status==='complete'&&action.display" :data="action.display"
-          @trade="$emit('trade',$event)" @open="(...args)=>$emit('open',...args)"/>
-      </template>
-      <TradeLinks v-if="!r.actions.some(a=>a.display?.view==='trades')" :key="r.attempt" :actions="r.actions" @open="$emit('trade',$event)"/>
-      <template v-for="a in r.actions" :key="a.id">
-        <button v-if="a.trade_id && a.status==='complete'" class="outline" @click="$emit('trade',a.trade_id)">{{a.path}} · 查看交易 <ArrowUpRight/></button>
-      </template>
       <section v-if="approval" class="approval">
         <strong><ShieldCheck/> 确认{{verbs[approval.tool]??approval.tool}} · {{risks[approval.risk]}}</strong>
         <p>{{approval.path}} {{approval.base}} {{approval.line?'第 '+approval.line+' 行':''}}</p>
@@ -108,10 +126,10 @@ async function copy(){
       </details>
       <footer v-if="r.status!=='running'" class="message-actions">
         <IconButton v-if="r.text||assessment" label="复制回答" @click="copy"><Check v-if="copied==='已复制'"/><Clipboard v-else/></IconButton>
-        <IconButton class="message-link" label="定位原始消息" @click="$emit('locate',user.id??user.turn)"><LocateFixed/></IconButton>
-        <IconButton v-if="logs" class="log-link" label="查看调用链" @click="$emit('trace')"><Activity/></IconButton>
+        <IconButton class="message-link" label="回到本轮提问" @click="$emit('locate',user.id??user.turn)"><LocateFixed/></IconButton>
+        <IconButton v-if="logs" class="log-link" label="查看本轮调用链" @click="$emit('trace')"><Activity/></IconButton>
         <IconButton v-if="r.rules_id&&!assessment&&!review" class="rules-link" :label="'查看本轮交易系统 ' + (r.rules_version || '')" @click="$emit('version',r.rules_id)"><BookOpen/></IconButton>
-        <small v-if="r.record_error">记录保存异常</small><small role="status">{{copied}}</small>
+        <small v-if="r.record_error" class="record-error">记录保存异常</small><small role="status">{{copied}}</small>
       </footer>
     </div>
   </article>
@@ -127,7 +145,10 @@ article{overflow-wrap:anywhere;padding-block:12px 20px}
 .message-files{justify-content:end}
 .reply{margin-top:22px}
 .reply>*+*{margin-top:12px}
-.reply :deep(.stages + .actions){margin-top:0}
+.reply :deep(:is(.stages,.actions) + :is(.stages,.actions,.pending)){margin-top:0}
+.reply :deep(.actions + .presentation){margin-top:6px}
+.reply .message-actions{margin-top:6px}
+article:last-child .message-actions,.message-actions:has(.record-error){opacity:1}
 .message-actions{gap:2px;opacity:0;transition:opacity .15s}
 .message-actions .icon{width:30px;height:30px;min-height:30px}
 .message-actions svg.lucide{width:16px;height:16px}

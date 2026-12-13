@@ -79,7 +79,7 @@ onUnmounted(()=>{alive=false;clearTimeout(timer)})
   </template>
   <section v-else class="memory-options">
     <label>空闲时自动整理记忆<input type="checkbox" :checked="state?.auto" :disabled="busy||!state" @change="refresh('toggle')"></label>
-    <p>应用运行时每天检查一次。归档会将新增对话、截图和复盘交给当前模型，结合已有记忆整理，可能产生模型费用。</p>
+    <p>每天检查一次。归档会将新增对话、截图和复盘发送给当前模型，可能产生费用。</p>
     <p>选择「帮我审批」后，低风险策略变更可自动发布。其余建议可在交易策略中查看。</p>
     <dl v-if="state">
       <dt>上次全局归档</dt><dd>{{state.last?new Date(state.last).toLocaleString():'尚未归档'}}</dd>

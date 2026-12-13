@@ -1,6 +1,16 @@
-# TradeMemory v1.0.0
+# TradeMemory v1.0.1
 
 [技术方案](docs/design/MEMORY.md) · [本地回归](docs/development.md) · [发布流程](docs/release.md)
+
+## 桌面体验走查
+
+- [x] 对话输入、模型和思考选择、工具结果顺序与 Markdown 阅读
+- [x] 设置分类、操作提示、复盘库、策略与运行记录
+- [x] 四种宽度、长模型名、键盘、模拟模型和动效回归
+- [x] Windows 1.0.1 便携版与 MSI 构建，解包核对、首次启动及重启
+- [x] 新版对话与复盘库四张截图、短片、GIF 和使用手册
+
+# TradeMemory v1.0.0 历史记录
 
 ## 记忆与归档
 

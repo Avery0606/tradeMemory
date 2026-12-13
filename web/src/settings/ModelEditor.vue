@@ -82,34 +82,34 @@ defineExpose({ dirty, pending, reset })
         <span>{{ item.label }}</span>
         <Check v-if="item.id === profiles.active" :size="15" aria-label="使用中" />
       </button>
-      <button class="outline" type="button" :disabled="pending || !form.id" @click="select('')"><Plus :size="16" /> 新增</button>
+      <button class="outline" type="button" :disabled="pending || !form.id" @click="select('')"><Plus :size="16" /> 添加模型</button>
     </div>
-    <p v-else class="intro">接入兼容 Chat Completions 的模型服务。每轮对话会将生效交易系统的完整正文发送到所选端点。</p>
+    <p v-else class="intro">接入兼容 Chat Completions 的模型服务。对话会发送个人档案和策略索引，按需发送交易记录、截图或策略全文。</p>
     <form @submit.prevent="save('save')" @input="notice = ''">
       <fieldset :disabled="pending">
         <div class="pair">
-          <label>显示名<input ref="labelInput" v-model="form.label" placeholder="默认使用模型名"></label>
-          <label>模型名<input id="model-name" v-model="form.model" required spellcheck="false" placeholder="服务商提供的模型 ID"></label>
+          <label>显示名（可选）<input ref="labelInput" v-model="form.label" placeholder="默认使用模型名"></label>
+          <label>模型 ID<input id="model-name" v-model="form.model" required spellcheck="false" placeholder="服务商提供的模型 ID"></label>
         </div>
         <label>服务地址 · Base URL
           <input id="model-url" v-model="form.base_url" required spellcheck="false" placeholder="https://…/v1">
         </label>
         <label>API Key
           <span class="secret"><KeyRound :size="15" /><input id="model-key" v-model="key" type="password"
-            spellcheck="false" autocomplete="new-password" :placeholder="sameEndpoint ? '已配置，留空沿用' : '输入此端点的密钥'"></span>
+            spellcheck="false" autocomplete="new-password" :placeholder="sameEndpoint ? '留空沿用已保存的密钥' : '输入此端点的密钥'"></span>
           <small v-if="saved?.has_key && !sameEndpoint" class="warning">服务地址已更改。请为新地址配置密钥，旧凭据可能被移除。</small>
           <small v-else>密钥保存在 Windows 凭据管理器中。</small>
         </label>
         <label>上下文上限<input type="number" min="1" v-model.number="form.limit" placeholder="可选，单位为 token"></label>
       </fieldset>
-      <p v-if="profiles.profiles.length" class="disclosure">每轮对话会将生效交易系统的完整正文发送到所选端点。</p>
+      <p v-if="profiles.profiles.length" class="disclosure">对话会发送个人档案和策略索引，按需发送交易记录、截图或策略全文。</p>
       <span role="status" :class="{ warning: failed }">{{ notice }}</span>
       <div class="commands">
         <button type="submit" class="primary" :disabled="pending">
           <LoaderCircle v-if="pending" class="spin" :size="15" />
           {{ form.id && form.id === profiles.active ? '保存配置' : '保存并启用' }}
         </button>
-        <button v-if="sameEndpoint && form.id === profiles.active" type="button" class="outline" :disabled="dirty || pending" @click="emit('diagnose')">测试连接</button>
+        <button v-if="sameEndpoint && form.id === profiles.active" type="button" class="outline" :title="dirty?'保存更改后再诊断':undefined" :disabled="dirty || pending" @click="emit('diagnose')">前往连接诊断</button>
         <button v-if="form.id" type="button" class="icon discard" title="删除模型" aria-label="删除模型" :disabled="pending" @click="remove"><Trash2 :size="16" /></button>
       </div>
     </form>

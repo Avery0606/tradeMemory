@@ -29,11 +29,15 @@ async function copy(event:MouseEvent){
 </script>
 <template><div class="reply-text markdown" @click="copy" v-html="html"/></template>
 <style scoped>
-.markdown{line-height:1.78;font-size:var(--message-size,16px);overflow-wrap:anywhere}
-.markdown :deep(> *+*){margin-top:.85em}
+.markdown{line-height:1.75;font-size:var(--message-size,16px);overflow-wrap:anywhere}
+.markdown :deep(> *+*){margin-top:.65em}
 .markdown :deep(:is(ul,ol)){padding-left:1.5em}
 .markdown :deep(li+li){margin-top:.3em}
-.markdown :deep(:is(h1,h2,h3)){font-size:1.16em;margin-top:1.25em}
+.markdown :deep(:is(h1,h2,h3)){font-size:1.13em;line-height:1.5;margin-top:1.15em}
+.markdown :deep(> :first-child){margin-top:0}
+.markdown :deep(h3){font-size:1.04em}
+.markdown :deep(:is(h1,h2,h3)+*){margin-top:.4em}
+.markdown :deep(li>p+p){margin-top:.4em}
 .markdown :deep(blockquote){margin-inline:0;color:var(--muted);border-left:3px solid var(--border);padding-left:16px}
 .markdown :deep(table){display:block;max-width:100%;overflow:auto;border-collapse:collapse;font-size:.9em}
 .markdown :deep(:is(th,td)){text-align:left;padding:8px 12px;border-bottom:1px solid var(--border);min-width:80px}
