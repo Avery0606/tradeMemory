@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { play, highlight } from '../ui/motion'
+import { computed, nextTick, ref, onMounted } from 'vue'
 import { ArrowUpRight, CircleAlert, Copy, Cpu, MessagesSquare, Wrench, X } from 'lucide-vue-next'
 import MessageFlow from './MessageFlow.vue'
 import { kinds, resultFor, tools } from './flow'
@@ -32,10 +33,24 @@ const parent = computed(()=>props.run.requests.find(r=>r.id===selection.value?.a
 const result = computed(()=>resultFor(props.run.requests,parent.value,selection.value?.action?.id))
 const panel = ref<'trace'|'usage'|'raw'>('trace')
 const node = ref<HTMLElement>()
+const timeline=ref<HTMLElement>()
+onMounted(()=>{
+  timeline.value?.querySelectorAll('.ob-track i').forEach(bar=>play(bar,[{opacity:.15},{}],240))
+})
+const related=ref('')
 async function select(span?:Span) {
+  if(span)related.value=span.key
   panel.value='trace'
   selected.value=span?.key || ''
   await nextTick()
+  if(selected.value!==(span?.key||''))return
+  if(span)highlight(node.value?.querySelector('.ob-node>strong'))
+  else {
+    const row=node.value?.querySelector('.related')
+    row?.scrollIntoView({block:'nearest'})
+    highlight(row?.querySelector('.heading strong'))
+    if(row)return
+  }
   if(node.value && (node.value.getBoundingClientRect().top>window.innerHeight*.6 || node.value.getBoundingClientRect().top<0))
     node.value.scrollIntoView({block:'start'})
 }
@@ -83,7 +98,7 @@ async function copy() {
     <section v-if="panel==='trace'">
       <div v-if="!spans.length" class="ob-nodata">没有记录请求或工具调用</div>
       <div v-else class="ob-split">
-        <div class="ob-waterfall">
+        <div ref="timeline" class="ob-waterfall">
           <button class="ob-all" :aria-pressed="!selection" @click="select()">
             <MessagesSquare/> 整轮对话 <small>{{run.requests.length}} 次请求 · {{run.actions.length}} 次工具调用</small>
           </button>
@@ -100,7 +115,7 @@ async function copy() {
         </div>
         <div ref="node" class="ob-inspector">
           <button v-if="selection" class="ob-link" @click="select()"><X/> 返回整轮对话</button>
-          <MessageFlow v-if="!selection" :run="run"/>
+          <MessageFlow :related="related" v-if="!selection" :run="run"/>
           <NodeDetail v-else :key="selection.key" :action="selection.action" :request="selection.request" :parent="parent" :tool-result="result" />
         </div>
       </div>
@@ -160,8 +175,9 @@ button.trace-alert:hover {background:color-mix(in srgb,var(--danger) 12%,transpa
 @container observatory (max-width:480px) {
   .ob-track .ob-row small:nth-child(2){display:none}
 }
-.ob-track i {transform-origin:left;animation:ob-grow .35s var(--ease);transition:width .25s,left .25s}
-@keyframes ob-grow {from{transform:scaleX(0)}}
+.ob-track[aria-pressed=true]{box-shadow:inset 3px 0 var(--accent)}
+.ob-track[aria-pressed=true] i{outline:1px solid var(--ink);outline-offset:1px}
+
 .ob-track {display:grid;grid-template-columns:30% auto 20%;width:100%;text-align:left;padding:0 6px;align-items:center;border-radius:7px;min-height:36px;font-size:12px}
 .ob-track>span:first-child {display:flex;align-items:center;gap:7px;padding-right:6px;min-width:0}
 .ob-track>span:first-child span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

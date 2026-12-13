@@ -15,6 +15,7 @@ const diff=ref<Change[]>([])
 const draft=ref(false)
 const busy=ref(false)
 const error=ref('')
+const outcome=ref('')
 const confirm=ref('')
 const previous=ref('')
 const base=computed(()=>state.value?.current.id)
@@ -28,6 +29,7 @@ const message=(s:string)=>/^[a-f0-9-]{36}\/[a-f0-9-]{36}$/.test(s)?'message:'+s:
 async function run(fn:()=>Promise<void>){
   if(busy.value)return
   busy.value=true
+  outcome.value=''
   error.value=''
   confirm.value=''
   try{await fn()}catch{error.value='读取或更新策略失败，请刷新后重试。'}
@@ -35,6 +37,8 @@ async function run(fn:()=>Promise<void>){
 }
 async function load(id?:string){
   const s=state.value!
+  diff.value=[]
+  body.value=''
   draft.value=id==='draft'
   selected.value=s.versions.find(v=>v.id===(id??base.value))
   const row=selected.value
@@ -57,6 +61,7 @@ function decide(op:string){
     const result=await api().decide_strategy(op,base.value??null,draft.value?state.value!.proposal!.content:selected.value!.id)
     if(result.error){error.value=result.error;return}
     await refresh()
+    if(result.ok)outcome.value=op==='restore'?'已恢复此版本':op==='accept'?'已采纳建议':'已放弃建议'
   })
 }
 function evidence(key:string,event:MouseEvent){
@@ -74,6 +79,7 @@ function evidence(key:string,event:MouseEvent){
       <IconButton label="关闭交易策略" @click="panel?.close()"><X/></IconButton>
     </header>
     <div v-if="error" role="alert">{{error}} <button @click="run(refresh)">刷新</button></div>
+    <p v-if="outcome" role="status">{{outcome}}</p>
     <div v-if="state" class="sheet">
       <nav aria-label="策略版本">
         <h3><History/>版本历史</h3>
@@ -96,7 +102,7 @@ function evidence(key:string,event:MouseEvent){
           </template>
           <details v-if="previous||draft" open>
             <summary>{{historic||draft?'与当前生效版本对比':'与上一版对比'}}</summary>
-            <Changes :rows="diff"/>
+            <Changes :rows="diff" :emphasize="historic||draft"/>
           </details>
           <p v-else>初始版本</p>
           <footer v-if="historic||draft">
@@ -144,6 +150,7 @@ nav b,.reference{color:var(--accent);margin-right:8px}
 details,footer{margin:18px 0;border-block:1px solid var(--border);padding:12px 0}
 summary{cursor:pointer;font-size:14px}
 details[open] summary{margin-bottom:10px}
+.strategy>[role=status]{padding:8px 24px;color:var(--success)}
 [role=alert]{padding:10px 24px;color:var(--danger)}
 @media(max-width:700px){
   .sheet{display:flex;flex-direction:column}

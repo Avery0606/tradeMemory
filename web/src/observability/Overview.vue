@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { play } from '../ui/motion'
+import { computed, ref, onMounted } from 'vue'
 import { ArrowUpRight, ChartNoAxesColumn, Timer, Clock3, Layers } from 'lucide-vue-next'
 import { buckets, fmt, group, known, matches, metricLabel, metricValue, ms, pct, percentile, success, valueLabel } from './data'
 import type { Entry, Metric, Filter } from './data'
 
 const props = defineProps<{ items:Entry[]; from:number; until:number }>()
-const emit = defineEmits<{ inspect:[filter:Filter]; models:[] }>()
+const emit = defineEmits<{ inspect:[filter:Filter]; models:[]; metric:[id:Metric] }>()
+const plots=ref<HTMLElement>()
+onMounted(()=>{
+  plots.value?.querySelectorAll('.ob-chart i:not(.missing,.baseline)').forEach(bar=>
+    play(bar,[{transform:'scaleY(0)'},{}],360))
+})
 const chosen = ref<Metric>('count')
 const hover = ref<number>()
 const metrics = computed(()=>{
@@ -28,13 +34,13 @@ const inspected = computed(()=>hover.value===undefined ? undefined : chart.value
 
 <template>
   <div class="ob-metrics">
-    <button v-for="m in metrics" :key="m.id" :aria-pressed="chosen===m.id" @click="chosen=m.id; hover=undefined">
+    <button v-for="m in metrics" :key="m.id" :aria-pressed="chosen===m.id" @click="chosen=m.id; hover=undefined; emit('metric',m.id)">
       <span><component :is="m.icon" :size="15" />{{ m.label }}</span>
       <strong>{{ m.value }}</strong>
       <small>{{ m.secondary }}</small>
     </button>
   </div>
-  <div class="ob-plots">
+  <div ref="plots" class="ob-plots">
     <section>
       <div class="ob-row">
         <h3>{{ metricLabel[chosen] }}趋势</h3>
@@ -83,7 +89,7 @@ const inspected = computed(()=>hover.value===undefined ? undefined : chart.value
 .ob-chart button {flex:1;min-width:0;padding:0;display:grid;align-items:end;justify-items:center;position:relative}
 .ob-chart button[aria-disabled=true] {cursor:default}
 .ob-chart button:hover {background:var(--sidebar)}
-.ob-chart i {width:75%;max-width:36px;border-radius:4px 4px 0 0;background:#548079;transform-origin:bottom;animation:ob-rise 420ms ease-out;transition:height .25s,background .15s}
+.ob-chart i {width:75%;max-width:36px;border-radius:4px 4px 0 0;background:#548079;transform-origin:bottom;transition:background .12s}
 .ob-chart button:is(:hover,:focus-visible) i {background:var(--accent)}
 .ob-chart i.baseline {height:2px!important}
 .ob-chart i.missing {background:var(--border)!important}
@@ -95,9 +101,9 @@ const inspected = computed(()=>hover.value===undefined ? undefined : chart.value
 .ob-model span:first-child {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .ob-model span:nth-child(2) {color:var(--muted);font-size:12px}
 .ob-model i {grid-column:1/-1;background:var(--sidebar);height:6px;border-radius:6px;display:block}
-.ob-model i i {background:#548079;transform-origin:left;animation:ob-select .35s var(--ease);transition:width .25s}
+.ob-model i i {background:#548079;transform-origin:left}
 .ob-model:hover i i {background:var(--success)}
-@keyframes ob-rise {from{transform:scaleY(0)}}
+
 @container observatory (max-width:750px) {
   .ob-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
   .ob-metrics button {padding:12px}

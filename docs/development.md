@@ -21,6 +21,7 @@ Python 启动桌面程序，WebView2 加载本地 Vue 构建产物。界面通�
 | `tests/`、`tests/support/` | 验收脚本和共享的模拟端点、桌面驱动 |
 | `packaging/` | Windows 启动器、图标和打包脚本 |
 | `docs/`、`docs/design/`、`docs/media/`、`ux/` | 手册、设计决策、演示媒体、离线原型与参考图 |
+| `.codex/agents/` | 项目子代理配置，宣传素材更新见[宣传组制作手册](media-production.md) |
 
 发送消息时，`chat/useConversations.ts` 通过 `bridge.ts` 调用 `send`。`desktop/conversations.py` 保存用户消息，`desktop/bridge.py` 启动后台任务并选择工作流。界面通过 `reply_state` 读取当前回复。
 
@@ -61,6 +62,8 @@ foreach ($name in 'layout','location','desktop','conversations','materials','mod
 `tests/check_live_model.py` 和 `tests/check_live_rules.py` 读取当前工作区的模型配置，运行时使用临时工作区。`tests/check_judgments.py` 和 `tests/check_close_reviews.py` 加 `--live` 也会发送合成消息或图片到真实端点，可能产生费用。
 
 ## 构建和验收 Windows 安装包
+
+本地交付统一使用仓库根目录的 `dist/`，日常启动入口固定为 `dist/TradeMemory.exe`。如在 `build/` 下隔离构建，验收通过后将 EXE 和配套 MSI 同步到根目录的 `dist/`，核对 SHA-256 后只提供该目录的交付链接。
 
 发布到 GitHub 请按[发布流程](release.md)操作。下面的命令用于本地构建与验收。
 

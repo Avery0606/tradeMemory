@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {computed,ref} from 'vue'
+import {play, highlight} from '../ui/motion'
+import {computed,ref,watch} from 'vue'
 import {Activity,ArrowUpRight,BookOpen,Check,Clipboard,Image,LocateFixed,RefreshCcw,ShieldCheck} from 'lucide-vue-next'
 import type {Material,Turn} from '../bridge'
 import IconButton from '../ui/IconButton.vue'
@@ -11,6 +12,13 @@ const props=defineProps<{turn:Turn;latest:boolean;busy:boolean;logs:boolean}>()
 defineEmits<{trade:[id:string];open:[file:Material,event:MouseEvent,group:Material[]];source:[ref:string,event:MouseEvent,line?:number];version:[id:string,rule?:string];review:[];decide:[approved:boolean];retry:[];trace:[];locate:[id:string]}>()
 const user=computed(()=>props.turn.user)
 const r=computed(()=>props.turn.reply)
+const reply=ref<HTMLElement>()
+watch(()=>!!r.value.text,visible=>{
+  if(visible)play(reply.value?.querySelector('.reply-text'),[{opacity:.55},{}],160)
+},{flush:'post'})
+watch(()=>r.value.actions.some(a=>a.status==='complete'&&(a.trades?.length||a.display)),visible=>{
+  if(visible)highlight(reply.value?.querySelector('.trade-links header,.presentation button'))
+},{flush:'post'})
 const assessment=computed(()=>r.value.assessment)
 const review=computed(()=>r.value.close_review)
 const approval=computed(()=>r.value.approval)
@@ -33,7 +41,7 @@ async function copy(){
       <button v-if="user.trade" class="trade-ref" @click="$emit('trade',user.trade.id)">复盘库 · {{user.trade.label}} <ArrowUpRight/></button>
       <p v-if="user.text" class="user-message">{{user.text}}</p>
     </div>
-    <div class="reply" :data-status="r.status">
+    <div ref="reply" class="reply" :data-status="r.status">
       <AgentActivity :key="r.attempt" :reply="r" @version="$emit('version',$event)" @source="(...args)=>$emit('source',...args)"/>
       <section v-if="assessment" class="assessment" aria-label="截图规则核对">
         <h2>{{assessment.outcome}}</h2>
@@ -111,7 +119,7 @@ async function copy(){
 <style scoped>
 .references{font-size:13px;color:var(--muted)}
 .references summary{cursor:pointer}
-article{overflow-wrap:anywhere;padding-block:12px 20px;animation:appear .2s var(--ease)}
+article{overflow-wrap:anywhere;padding-block:12px 20px}
 .message-source{display:grid;justify-items:end;gap:8px;outline:none}
 .user-message{background:var(--hover);border-radius:18px 18px 4px 18px;padding:10px 16px;max-width:85%;font-size:var(--message-size,16px);line-height:1.65;white-space:pre-wrap}
 .message-source:focus .user-message{box-shadow:0 0 0 2px var(--accent)}

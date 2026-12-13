@@ -85,12 +85,12 @@ p { color: var(--muted); font-size: 13px; line-height: 1.65; margin: 0 0 10px }
 span, output { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere }
 h3 span { display: inline }
 output { color: var(--success); font-size: 13px; justify-content: flex-end }
-output svg { flex: none }
+output svg { flex: none; animation:fade 160ms var(--ease) }
 .failed { color: var(--danger) }
 .probe { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 10px }
 .probe input { width: 100%; min-width: 0 }
 .probe output, .probe span { grid-column: 1 / -1; justify-content: start }
-.spin { animation: rotation .9s linear infinite }
+.spin { animation: rotation .9s linear 5 }
 @keyframes rotation { to { transform: rotate(360deg) } }
 @media (max-width: 540px) {
   .model-check { grid-template-columns: minmax(0,1fr) auto }

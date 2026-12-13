@@ -90,7 +90,7 @@ onUnmounted(() => observer?.disconnect())
 .original-image { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #171817; border-radius: 12px; touch-action: none; cursor: grab; user-select: none; display: grid; place-items: center }
 .original-image.dragging { cursor: grabbing }
 .original-image img { position: absolute; top: 50%; left: 50%; width: auto; height: auto; max-width: none; max-height: none; pointer-events: none }
-.original-image:not(.dragging) img { transition: transform 120ms ease-out }
+
 .zoom-tools { display: flex; align-items: center; justify-content: center; gap: 8px; padding-top: 12px }
 .zoom-tools button { color: inherit; padding: 6px; border-radius: 8px }
 .zoom-tools button:hover { background: #ffffff20 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { highlight } from '../ui/motion'
 import { api, type Material } from '../bridge'
 import {computed,ref,nextTick,watch} from 'vue'
 import {ChevronLeft,ChevronRight,Images,MessageSquareText,X,LibraryBig,RefreshCw} from 'lucide-vue-next'
@@ -51,11 +52,18 @@ async function load(id?:string){
   finally{if(key===generation)busy.value=false}
 }
 defineExpose({load})
+function returned(){
+  if(dialog.value?.open)return
+  const tile=document.getElementById('trade-'+current.value?.trade_id)
+  current.value=undefined
+  if(tile && tile.getClientRects().length)highlight(tile.querySelector('.body'))
+}
 function show(row:Trade){
   current.value=row
   image.value=Math.max(0,row.files.findIndex(f=>f.id===row.cover))
   dialog.value?.showModal()
   dialog.value!.scrollTop=0
+  nextTick(()=>{if(current.value?.trade_id===row.trade_id&&row.note)highlight(dialog.value?.querySelector('.trade-note'))})
 }
 function shift(n:number){
   const d=new Date(month.value+'-01T12:00:00')
@@ -152,14 +160,14 @@ watch(filtered,()=>limit.value=24)
         <Performance v-else-if="tab===2" :rows="selected" :unit="unit" @filter="drill('',$event)"/>
         <section v-else>
           <div class="bar filters">
-            <button v-if="day||symbol" class="outline" @click="clear">{{day||symbol}} <X/></button>
+            <button v-if="day||symbol" class="outline date-selection" @click="clear">{{day||symbol}} <X/></button>
             <input v-model="query" type="search" aria-label="搜索交易" placeholder="搜索品种、标签、笔记"/>
             <select v-model="filter" aria-label="交易筛选"><option v-for="(f,i) in ['全部交易','盈利','亏损','无截图','盈亏未知']" :key="f" :value="i">{{f}}</option></select>
             <select v-model="order" aria-label="交易排序"><option v-for="(o,i) in ['最近交易','盈利最高','亏损最多']" :key="o" :value="i">{{o}}</option></select>
           </div>
           <div v-if="!filtered.length" class="zero">没有匹配的交易<button class="outline" @click="clear();period=3">清除筛选</button></div>
           <TransitionGroup tag="div" name="cards" class="gallery">
-            <button v-for="r in filtered.slice(0,limit)" :id="'trade-'+r.trade_id" :key="r.trade_id" class="tile" @click="show(r)">
+            <button v-for="r in filtered.slice(0,limit)" :id="'trade-'+r.trade_id" :key="r.trade_id" :class="{source:current?.trade_id===r.trade_id}" class="tile" @click="show(r)">
               <TradeImage :row="r" :file="r.cover||r.files[0]?.id"/>
               <span v-if="r.files.length>1" class="count"><Images/> {{r.files.length}}</span>
               <div class="body">
@@ -173,7 +181,7 @@ watch(filtered,()=>limit.value=24)
         </section>
       </template>
     </div>
-    <dialog ref="dialog" aria-label="交易详情" @close="current=undefined">
+    <dialog ref="dialog" aria-label="交易详情" @close="returned">
       <template v-if="current">
         <header class="bar"><h2>{{current.symbol}} {{current.side?'· 做'+current.side:''}}</h2><IconButton label="关闭交易详情" @click="dialog?.close()"><X/></IconButton></header>
         <button v-if="file" class="large" aria-label="查看原图" @click="emit('open',file,$event,current.files)"><TradeImage :row="current" :file="file.id" full/></button>
@@ -183,7 +191,7 @@ watch(filtered,()=>limit.value=24)
         </div>
         <div class="bar result"><span>{{current.day}}</span><b :class="tone(current.pnl)">{{money(current.pnl)}} {{current.unit}}</b></div>
         <div class="prices"><span><small>入场价</small>{{number(current.entry,8)}}</span><span><small>出场价</small>{{number(current.exit,8)}}</span></div>
-        <small>{{current.tags.join(' · ')}}</small><p>{{current.note||'未添加复盘笔记'}}</p>
+        <small>{{current.tags.join(' · ')}}</small><p class="trade-note">{{current.note||'未添加复盘笔记'}}</p>
         <small v-if="current.images.length>current.files.length">部分原图暂不可用。</small>
         <footer class="bar"><button v-if="sessions.includes(current.session)" class="outline" @click="dialog?.close();emit('locate',current.session,current.turn)">原对话</button>
           <small v-else>原对话已删除</small>

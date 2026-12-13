@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { highlight, play } from './ui/motion'
 import { api, desktop, type Profiles, type Deletion, type Material, type Turn, type Snapshot, type Version } from './bridge'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import Strategy from './strategy/Strategy.vue'
@@ -178,6 +179,9 @@ function beginCloseReview() {
   if (!view.value.draft.startsWith('收盘复盘：')) view.value.draft = '收盘复盘：' + view.value.draft
   composer.value?.focus()
 }
+function leave(event:DragEvent){
+  if (!(event.relatedTarget instanceof Node) || !(event.currentTarget as HTMLElement).contains(event.relatedTarget)) dragging.value=false
+}
 function drop(event: DragEvent) {
   if (!event.dataTransfer?.types.includes('Files')) return
   void importFiles(Array.from(event.dataTransfer.files))
@@ -193,6 +197,7 @@ async function locateMessage(id: string) {
   const message = document.getElementById('message-' + id)
   message?.focus({ preventScroll: true })
   message?.scrollIntoView({ block: 'center' })
+  highlight(message?.querySelector('.user-message') ?? message)
 }
 const title = computed(() => summaries.value.find(s => s.id === active.value)?.title ?? '新对话')
 const titling = ref(new Set<string>())
@@ -240,6 +245,11 @@ watch([active,platform,journal],async([id,page,inLibrary])=>{
  trackPosition()
 })
 const messages=ref<HTMLElement>()
+watch(() => view.value?.turns.length, (length, previous) => {
+  if (!length || previous == null || length !== previous + 1 || reading !== active.value) return
+  play(messages.value?.querySelector('article:last-child .message-source'),
+    [{opacity:.3,transform:'translateY(4px)'},{}],180)
+}, {flush:'post'})
 const observer=new ResizeObserver(()=>{if(reading&&!away.value)bottom()})
 watch(messages,(el,prev)=>{if(prev)observer.unobserve(prev);if(el)observer.observe(el)})
 async function locate(id:string,turn?:string){
@@ -268,19 +278,19 @@ onUnmounted(()=>{
 </script>
 <template>
   <div class="workspace" :class="{collapsed:!visible}">
-    <Sidebar ref="sidebar" :sessions="summaries" :current="active" :views="views" :ready="ready" :platform="platform"
+    <Sidebar ref="sidebar" :sessions="summaries" :current="active" :views="views" :ready="ready" :show-brand="visible&&(!!view?.turns.length||platform||journal)" :platform="platform"
       :journal="journal" @strategy="strategy?.open()" @library="openLibrary()" @create="journal=false;platform=false;create()" @choose="locate" @edit="editSession" @remove="previewDelete" @toggle="visible=false" @observe="journal=false;platform=true;if(narrow.matches)visible=false">
       <ModelSettings ref="settings" :profiles="profiles" @changed="profiles=$event" @documents="showVersions()"/>
     </Sidebar>
     <Strategy ref="strategy" @source="source" @trade="openLibrary" @version="showVersions"
       @start="guide('请一次问我一个问题，帮我整理现有交易方法，建立我的交易策略。')"/>
-    <button v-if="visible" class="scrim" aria-label="关闭导航" @click="visible=false"/>
+    <button :inert="!visible" tabindex="-1" class="scrim" aria-label="关闭导航" @click="visible=false"/>
     <Journal :sessions="summaries.map(s=>s.id)" ref="library" v-show="journal" @chat="tradeChat" @locate="locate" @open="(f,e,group)=>viewer?.open(f,e,1,group)">
       <IconButton v-if="journal&&!visible" label="打开会话栏" @click="visible=true"><PanelLeftOpen/></IconButton>
       <IconButton v-if="journal" label="返回对话" @click="journal=false"><ArrowLeft/></IconButton>
     </Journal>
-    <main v-show="!platform&&!journal" class="chat" :class="{fresh:!view?.turns.length}" @paste="paste"
-      @dragover.prevent="dragging=!!$event.dataTransfer?.types.includes('Files')" @dragleave.self="dragging=false" @drop.prevent="dragging=false;drop($event)">
+    <main v-show="!platform&&!journal" class="chat" :class="{fresh:!view?.turns.length,dragging}" @paste="paste"
+      @dragover.prevent="dragging=!!$event.dataTransfer?.types.includes('Files')" @dragleave="leave" @dragend="dragging=false" @drop.prevent="dragging=false;drop($event)">
       <header class="topbar">
         <IconButton v-if="!visible" id="nav-toggle" label="打开会话栏" @click="visible=true"><PanelLeftOpen/></IconButton>
         <h1 v-if="view?.turns.length" :title="title">{{title}}</h1>
@@ -290,7 +300,7 @@ onUnmounted(()=>{
         <MemorySettings v-if="view?.turns.length&&hasModelSettings" :key="active" :session="active" :disabled="!!running||view.busy"/>
       </header>
       <section id="stream" ref="stream" aria-label="对话消息" @scroll="trackPosition">
-        <div v-if="!view?.turns.length" class="empty"><BrandMark/><h2>聊聊这笔交易</h2>
+        <div v-if="!view?.turns.length" class="empty"><BrandMark hero :ready="ready&&!platform&&!journal"/><h2>聊聊这笔交易</h2>
           <div v-if="hasModelSettings" class="first-steps">
             <button @click="guide('请一次问我一个问题，了解我的交易习惯和分析方法。')">了解我的交易习惯</button>
             <button @click="guideFiles?.click()">导入策略或历史交易</button>
@@ -304,14 +314,14 @@ onUnmounted(()=>{
         </div>
       </section>
       <div class="compose-wrap">
-        <IconButton v-if="away" class="jump" label="回到最新消息" @click="bottom"><ArrowDown/></IconButton>
+        <div v-if="dragging" class="drop">松开以添加附件</div>
+        <IconButton v-if="away&&!dragging" class="jump" label="回到最新消息" @click="bottom"><ArrowDown/></IconButton>
         <ChatComposer ref="composer" :view="view" :active="active" :profiles="profiles" :running="!!running" :switching="switching" :models="hasModelSettings"
           @send="send" @stop="running&&control(running,'stop')" @import="importFiles" @open="(f,e)=>viewer?.open(f,e,f.line,view.attachments)"
           @select="chooseProfile" @manage="settings?.open()"/>
         <input ref="guideFiles" hidden type="file" multiple accept=".md,.txt,.png,.jpg,.jpeg" @change="guidedImport">
         <label v-if="ready&&!hasModelSettings" class="simulate"><input v-model="failNext" type="checkbox">模拟下一次请求失败</label>
       </div>
-      <div v-if="dragging" class="drop">松开以添加附件</div>
     </main>
     <RunRecords ref="records" :active="platform" :sessions="summaries" @navigate="journal=false;platform=true" @locate="locate">
       <template #navigation>

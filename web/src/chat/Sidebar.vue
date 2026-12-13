@@ -1,13 +1,23 @@
 <script setup lang="ts">
 import type { SessionView } from './useConversations'
-import {computed, nextTick, ref} from 'vue'
+import {computed, nextTick, ref, watch} from 'vue'
 import { BookOpen, LibraryBig, Activity, Ellipsis, LoaderCircle, PanelLeftClose, Pencil, Pin, PinOff, Search, SquarePen, Trash2, X } from 'lucide-vue-next'
 import type {Summary} from '../bridge'
 import IconButton from '../ui/IconButton.vue'
+import { play } from '../ui/motion'
 import BrandMark from '../ui/BrandMark.vue'
 import Popup from '../ui/Popup.vue'
 
-const props=defineProps<{sessions:Summary[]; current:string; views:Record<string,SessionView>; ready:boolean; platform:boolean; journal:boolean}>()
+const props=defineProps<{showBrand:boolean; sessions:Summary[]; current:string; views:Record<string,SessionView>; ready:boolean; platform:boolean; journal:boolean}>()
+const marker=()=>document.querySelector('.thread-row.active .current-line')
+watch(()=>props.current,async id=>{
+  const previous=marker()?.getBoundingClientRect().top
+  await nextTick()
+  const line=marker()
+  if(!line||previous==null||id!==props.current)return
+  const delta=previous-line.getBoundingClientRect().top
+  if(delta&&Math.abs(delta)<130)play(line,[{transform:'translateY('+delta+'px)'},{}],160)
+})
 const emit=defineEmits<{choose:[id:string];create:[];toggle:[];remove:[id:string];edit:[id:string,title:string|null,pinned:boolean|null];observe:[];library:[];strategy:[]}>()
 const searchDialog=ref<HTMLDialogElement>()
 const renameDialog=ref<HTMLDialogElement>()
@@ -57,7 +67,7 @@ defineExpose({search})
 </script>
 <template>
   <aside id="navigation" aria-label="会话侧栏">
-    <div class="brand"><BrandMark/>TradeMemory
+    <div class="brand"><BrandMark :ready="ready&&showBrand"/>TradeMemory
       <IconButton id="close-navigation" label="收起会话栏" @click="emit('toggle')"><PanelLeftClose/></IconButton>
     </div>
     <button class="nav-link new-chat" :disabled="!ready" @click="emit('create')"><SquarePen/>新对话</button>
@@ -68,6 +78,7 @@ defineExpose({search})
       <section v-for="[group,items] in groups" :key="group">
         <h3>{{group}}</h3>
         <div v-for="s in items" :key="s.id" class="thread-row" :class="{active:current===s.id && !platform && !journal}">
+          <span v-if="current===s.id&&!platform&&!journal" aria-hidden="true" class="current-line"/>
           <button class="thread" :data-session="s.id" :title="s.title" :aria-current="current===s.id && !platform && !journal?'page':undefined" @click="select(s.id)">
             <span>{{s.title}}</span>
             <i v-if="views[s.id]?.turns.some(t=>t.reply.approval)" title="等待审批" aria-label="等待审批"/>
@@ -123,13 +134,15 @@ aside{display:flex;flex-direction:column;padding:12px;background:var(--sidebar);
 kbd{font:12px 'Segoe UI';color:var(--muted)}
 nav{flex:1;overflow-y:auto;margin:8px -6px 12px;padding:0 6px}
 nav h3{font-size:12px;color:var(--muted);font-weight:500;margin:20px 10px 6px}
-.thread-row{display:flex;align-items:center;border-radius:8px;margin:1px 0;transition:background .12s}
+.current-line{position:absolute;left:1px;width:2px;height:16px;border-radius:2px;background:var(--accent)}
+.thread-row{position:relative;display:flex;align-items:center;border-radius:8px;margin:1px 0;transition:background .12s}
 .thread-row:hover,.thread-row:focus-within,.active{background:var(--hover)}
 .thread{display:flex;align-items:center;gap:6px;min-width:0;flex:1;text-align:left;padding:8px 0 8px 10px;font-size:13.5px}
 .thread:hover{background:none}
 .thread span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .thread i{width:6px;height:6px;background:var(--accent);border-radius:100%}
-.spinner{animation:turn 1.4s linear infinite;width:14px;height:14px}
+.thread-row:not(.active) .spinner{animation:turn 1.4s linear 3}
+.spinner{width:14px;height:14px}
 .more{opacity:0;width:28px;height:28px;margin-right:3px}
 .thread-row:is(:hover,:focus-within) .more,.more[aria-expanded=true]{opacity:1}
 @media (hover:none){.more{opacity:1}}

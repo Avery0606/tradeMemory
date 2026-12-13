@@ -6,7 +6,7 @@ import TraceFields from './TraceFields.vue'
 import { ms, stamp, statusLabel, type Run } from './data'
 import { content, events, kinds, operations, parse, tools, type Event } from './flow'
 
-const props=defineProps<{run:Run}>()
+const props=defineProps<{run:Run;related?:string}>()
 function describe(row:Event) {
   const name=row.call?.function?.name || row.action?.name || '工具'
   const args=parse(row.call?.function?.arguments)
@@ -26,8 +26,9 @@ const rows=computed(()=>events(props.run).map(row=>{
 </script>
 <template>
   <ol class="ob-flow" aria-label="本轮消息">
-    <li v-for="(row,i) in rows" :key="row.key" :data-role="row.role" :data-state="row.status"
-      :style="{animationDelay:Math.min(i*45,225)+'ms'}">
+    <li v-for="row in rows" :key="row.key" :data-role="row.role" :data-state="row.status"
+      :class="{related:row.role!=='user' && ((row.action && related==='a'+run.actions.indexOf(row.action)) ||
+        (row.request && related==='r'+run.requests.indexOf(row.request)))}">
       <span class="marker">
         <component :is="row.role==='user' ? UserRound : row.status==='running' ? LoaderCircle :
           row.status==='failed' ? CircleAlert : row.role==='tool' ? Wrench : Bot"
@@ -65,9 +66,10 @@ const rows=computed(()=>events(props.run).map(row=>{
 </template>
 <style scoped>
 .ob-flow {margin:0;padding:0;list-style:none;--message-size:14px}
-.ob-flow li {position:relative;display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;animation:appear .32s var(--ease) backwards;--tone:var(--success)}
+.ob-flow li {position:relative;display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;--tone:var(--success)}
 li:not(:last-child) {padding-bottom:22px}
 li:not(:last-child)::before {content:'';position:absolute;left:15px;top:34px;bottom:4px;width:1px;background:var(--border)}
+.ob-flow .related .marker{box-shadow:0 0 0 2px var(--accent)}
 .ob-flow [data-role=user]{--tone:var(--ink)}
 .ob-flow [data-role=tool]{--tone:var(--accent)}
 .ob-flow [data-state=failed]:not([data-role=user]){--tone:var(--danger)}

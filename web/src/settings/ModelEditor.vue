@@ -117,6 +117,7 @@ defineExpose({ dirty, pending, reset })
 </template>
 
 <style scoped>
+#model-key::-ms-reveal{display:none}
 .model-list, .model-item, .commands { display: flex; align-items: center; gap: 8px }
 .model-list { overflow: auto; padding: 3px 3px 10px; margin: -3px -3px 9px }
 .model-list > button { flex: none; white-space: nowrap; padding: 8px 11px; font-size: 13px }
@@ -137,7 +138,7 @@ input { width: 100%; min-width: 0; height: 38px }
 .discard { margin-left: auto }
 [role=status] { display: block; color: var(--success); font-size: 13px }
 .warning, [role=status].warning, .discard:hover { color: var(--danger) }
-.spin { animation: rotation .9s linear infinite }
+.spin { animation: rotation .9s linear 5 }
 @keyframes rotation { to { transform: rotate(360deg) } }
 @media (max-width: 510px) { .pair { grid-template-columns: 1fr } }
 </style>

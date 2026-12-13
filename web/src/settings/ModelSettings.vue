@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { play } from '../ui/motion'
 import { api, type Profiles, type StorageLocation } from '../bridge'
 import { computed, nextTick, ref } from 'vue'
-import { Brain, Activity, Check, HardDrive, Palette, Server, Settings, SlidersHorizontal, X } from 'lucide-vue-next'
+import { Folder, Brain, Activity, Check, HardDrive, Palette, Server, Settings, SlidersHorizontal, X } from 'lucide-vue-next'
 import IconButton from '../ui/IconButton.vue'
 import MemorySettings from './MemorySettings.vue'
 import BridgeProbe from './BridgeProbe.vue'
@@ -48,11 +49,19 @@ async function approvalMode(event?: Event) {
 }
 const location = ref<StorageLocation>()
 const choosing = ref(false)
+const folder=ref<HTMLElement>()
 const locationError = ref('')
 async function changeLocation(cancel: boolean) {
   choosing.value = true
   locationError.value = ''
-  try { location.value = await api().change_location(cancel) }
+  try {
+    const next = await api().change_location(cancel)
+    location.value = next
+    if (!next.notice && !next.pending) locationError.value = cancel ? '已取消迁移，继续使用当前目录。' : '未选择新目录，存储位置未变。'
+    if (!cancel && next.pending && !next.notice) {
+      play(folder.value,[{}, {transform:'perspective(180px) rotateX(-38deg)'},{}],240)
+    }
+  }
   catch { locationError.value = '无法更改位置，请重试。' }
   finally { choosing.value = false }
 }
@@ -60,6 +69,8 @@ async function loadStorage() {
   if (loading.value) return
   loading.value = true
   storage.value = undefined
+  locationError.value = ''
+  location.value = undefined
   try {
     const [sessions, versions, current] = await Promise.all([
       api().list_sessions(), api().versions(), api().storage_location()
@@ -164,7 +175,8 @@ defineExpose({ open })
               <p v-else role="alert">读取失败。 <button class="outline" @click="loadStorage">重试</button></p>
               <template v-if="location">
                 <h3>存储位置</h3>
-                <div class="path">{{ location.root }}</div>
+                <div class="path current-path"><span ref="folder"><Folder/></span>当前目录 · {{ location.root }}</div>
+                <p v-if="choosing" role="status">{{location.pending?'正在取消迁移…':'正在选择并检查目录…'}}</p>
                 <p>会话、附件、复盘、策略和记忆保存在一起。记忆库位于此目录下的 .trade-state/memory.sqlite3。</p>
                 <template v-if="location.enabled">
                   <p v-if="location.pending" role="status" class="path">关闭所有窗口后重新启动，将自动迁移至 {{ location.pending }}</p>
@@ -234,6 +246,8 @@ kbd, .options { display: flex; padding: 3px; border-radius: 9px; background: var
 kbd { border-radius: 5px; padding: 3px 6px; font-family: inherit }
 .options button { display: flex; align-items: center; gap: 4px; padding: 6px 10px; font-size: 13px; color: var(--muted); border-radius: 7px }
 .options button[aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px #30240f11 }
+.current-path{padding:10px 12px;border-radius:8px;background:var(--canvas)}
+.current-path span{display:inline-block;color:var(--accent);margin-right:8px;transform-origin:bottom}
 .path { overflow-wrap: anywhere; user-select: text }
 .preview { margin: 20px 0; padding: 20px; font-size: var(--message-size,16px); border-radius: 12px; background: var(--canvas) }
 input.toggle { appearance: none; margin: 0; padding: 3px; cursor: pointer; border: 0; width: 38px; height: 22px; background: var(--muted); border-radius: 20px; transition: background 160ms }

@@ -8,7 +8,7 @@ import TraceList from './TraceList.vue'
 import TraceDetail from './TraceDetail.vue'
 import Breakdown from './Breakdown.vue'
 import { day } from './data'
-import type { Entry, Filter, Run, Section } from './data'
+import type { Entry, Filter, Run, Section, Metric } from './data'
 import './platform.css'
 
 const props = defineProps<{sessions:{id:string;title:string}[]; active:boolean}>()
@@ -16,7 +16,9 @@ const emit = defineEmits<{navigate:[]; locate:[session:string,turn:string]}>()
 const sections:Record<Section,string> = {overview:'总览',traces:'调用链',models:'模型',tools:'工具',errors:'异常'}
 const sectionIcons = {overview:ChartColumn,traces:Activity,models:Cpu,tools:Wrench,errors:CircleAlert}
 const section = ref<Section>('overview')
+const metric = ref<Metric>()
 const filter = ref<Filter>({})
+watch(section,()=>metric.value=undefined)
 const query = ref('')
 const today = ref(day(Date.now()))
 const period = ref('7')
@@ -198,8 +200,8 @@ defineExpose({open,refresh})
           <p v-else-if="!loading">完成一次对话后，模型请求和工具调用会出现在这里。</p>
         </div>
         <div v-else :key="section" class="ob-section">
-          <Overview v-if="section==='overview'" :items="items" :from="from" :until="until" @inspect="inspect" @models="section='models'"/>
-          <TraceList v-if="section==='overview'||section==='traces'" :items="items" :recent="section==='overview'" v-model:filter="filter" v-model:query="query" @open="showEntry" @all="inspect()"/>
+          <Overview @metric="metric=$event" v-if="section==='overview'" :items="items" :from="from" :until="until" @inspect="inspect" @models="section='models'"/>
+          <TraceList :metric="metric" v-if="section==='overview'||section==='traces'" :items="items" :recent="section==='overview'" v-model:filter="filter" v-model:query="query" @open="showEntry" @all="inspect()"/>
           <Breakdown v-else :items="items" :kind="section" @inspect="inspect"/>
           <p class="ob-caption">每次重试单独计数。成功率仅统计成功和失败，— 表示暂无数据。</p>
         </div>

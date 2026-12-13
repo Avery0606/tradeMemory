@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { ChevronRight, X } from 'lucide-vue-next'
-import type { Entry, Filter } from './data'
+import type { Entry, Filter, Metric } from './data'
 import { effortLabel, fmt, matches, metricLabel, ms, stamp, statusLabel } from './data'
 
-const props = defineProps<{ items:Entry[]; recent:boolean }>()
+const props = defineProps<{ items:Entry[]; recent:boolean; metric?:Metric }>()
 const filter = defineModel<Filter>('filter',{required:true})
 const query = defineModel<string>('query',{required:true})
 const emit = defineEmits<{ open:[item:Entry]; all:[] }>()
@@ -57,7 +57,7 @@ function reset() {
     <div class="ob-entry">
       <span>会话</span><span>状态</span><span>模型</span><span>耗时</span><span>Token</span><span>开始时间</span>
     </div>
-    <button v-for="e in rows.slice(0,limit)" :key="e.attempt" class="ob-entry" @click="emit('open',e)">
+    <button v-for="e in rows.slice(0,limit)" :key="e.attempt" :class="{contributor:recent&&metric&&matches(e,{metric})}" class="ob-entry" @click="emit('open',e)">
       <span class="ob-case"><strong :title="e.title">{{e.title}}</strong>
         <small>{{e.request_count ?? '—'}} 次请求 · {{e.actions.length}} 次工具调用</small>
       </span><span :data-state="e.status" class="ob-status">{{statusLabel[e.status] || e.status}}</span>
@@ -78,6 +78,7 @@ function reset() {
 .ob-case strong {font-weight:500;overflow:hidden;text-overflow:ellipsis}
 .ob-case small {overflow:hidden;text-overflow:ellipsis}
 .ob-entry:first-child {background:var(--sidebar)}
+button.ob-entry.contributor{box-shadow:inset 3px 0 var(--accent);background:var(--tint)}
 button.ob-entry:hover .ob-case strong {color:var(--accent)}
 button.ob-entry:hover {box-shadow:inset 3px 0 var(--accent)}
 .ob-entry {display:grid;grid-template-columns: minmax(0,2fr) 68px minmax(80px,1fr) 88px 78px 125px;width:100%;text-align:left;gap:10px;align-items:center;padding:12px 14px;border-top:1px solid var(--border);border-radius:0}

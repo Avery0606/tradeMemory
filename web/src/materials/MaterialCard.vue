@@ -40,7 +40,7 @@ const { src: thumbnail, loading } = useMaterialImage(() => props.file.kind === '
 .open-material:hover img { transform: scale(1.035) }
 .remove-material.icon { position: absolute; top: 3px; right: 3px; width: 22px; min-width: 22px; height: 22px; padding: 0; border-radius: 50%; color: white; background: #171815c9; transition: opacity .16s, background .16s }
 .remove-material.icon:hover { background: var(--danger) }
-.loading { animation: pulse 1.2s ease-in-out infinite alternate }
+.loading { animation: pulse 1.2s ease-in-out 4 alternate }
 @keyframes pulse { from { opacity: .35 } }
 @media (hover: hover) {
   .material-card:not(:hover):not(:focus-within) .remove-material { opacity: 0 }

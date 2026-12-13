@@ -42,8 +42,8 @@ const blocks=computed(()=>{
       <li :data-state="action.status">
         <details>
           <summary>
-            <component :is="tool(action.name)[1]" :class="{working:action.status==='running',scan:/read|读|图/.test(action.name),writing:/write|edit/.test(action.name)}"/>
-            <span :class="{shimmer:action.status==='running'}">{{action.name==='memory'&&action.path==='编辑记忆'&&action.status==='running'?'正在编辑记忆':tool(action.name)[0]}}</span>
+            <component :is="tool(action.name)[1]" :class="{working:action.status==='running'&&reply.status==='running'&&!reply.approval,scan:/read|读|图/.test(action.name),writing:/write|edit/.test(action.name)}"/>
+            <span :class="{shimmer:action.status==='running'&&reply.status==='running'&&!reply.approval}">{{action.name==='memory'&&action.path==='编辑记忆'&&action.status==='running'?'正在编辑记忆':tool(action.name)[0]}}</span>
             <span v-if="action.path" class="filename" :title="action.path">{{action.name==='trade_journal'?action.path:action.path.split('/').at(-1)}}</span>
             <Check v-if="action.status==='complete'" class="ok"/><CircleAlert v-if="action.status==='failed'"/>
             <ShieldCheck v-if="action.status==='waiting'"/><Pause v-if="action.status==='stopped'"/>
@@ -79,11 +79,11 @@ pre{max-height:28vh;overflow:auto;white-space:pre-wrap}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 [data-state=failed] summary{color:var(--danger)}
 [data-state=waiting] summary,.working,.pulse{color:var(--accent)}
-.shimmer{background:linear-gradient(110deg,var(--muted) 32%,#b4a08b 46%,var(--ink) 57%,var(--muted) 68%);background-size:280% 100%;background-clip:text;color:transparent;animation:glow 1.8s linear infinite}
-.pulse{animation:breathe 1.6s ease-in-out infinite}
-.working{animation:sweep 1.4s ease-in-out infinite}
-.working.scan{animation:breathe 1s ease-in-out infinite}
-.working.writing{animation:stroke .9s ease-in-out infinite}
+.shimmer{background:linear-gradient(110deg,var(--muted) 32%,#b4a08b 46%,var(--ink) 57%,var(--muted) 68%);background-size:280% 100%;background-clip:text;color:transparent;animation:glow 1.65s linear 3}
+.pulse{animation:breathe 1.6s ease-in-out 3}
+.working{animation:sweep 1.4s ease-in-out 3}
+.working.scan{animation:breathe 1s ease-in-out 5}
+.working.writing{animation:stroke .9s ease-in-out 5}
 @keyframes stroke{50%{transform:translate(2px,-2px) rotate(9deg)}}
 @keyframes sweep{50%{transform:rotate(24deg) translateX(2px)}}
 @keyframes breathe{50%{opacity:.42;transform:scale(.88)}}

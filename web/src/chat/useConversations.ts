@@ -148,17 +148,21 @@ export function useConversations() {
   async function importFiles(files: File[], session = active.value) {
     const state = views[session]
     if (!state || !files.length) return
+    const imported: Material[] = []
     state.importing++
     try {
       for (const file of files) {
         try {
           const encoded = await readFile(file)
-          state.attachments.push(await api().import_material(file.name, encoded))
+          imported.push(await api().import_material(file.name, encoded))
         } catch (e) {
           state.importErrors.push(file.name + '：' + (e instanceof Error ? e.message : String(e)))
         }
       }
-    } finally { state.importing-- }
+    } finally {
+      state.attachments.push(...imported)
+      state.importing--
+    }
   }
 
   function clearDraft(state: SessionView) {

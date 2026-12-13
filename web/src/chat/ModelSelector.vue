@@ -14,7 +14,7 @@ const list=computed(()=>props.profiles.profiles.filter(p=>(p.label+' '+p.model).
   <Popup label="选择模型" above>
     <template #trigger="{toggle,shown}">
       <button class="selector" aria-label="对话模型" :title="current?.model || '选择模型'" :aria-expanded="shown" :disabled="switching" @click="query='';toggle($event)">
-        <span>{{current?.label || '选择模型'}}</span>
+        <span>{{switching?'切换中…':current?.label || '选择模型'}}</span>
         <LoaderCircle v-if="switching" class="loading"/><ChevronDown v-else/>
       </button>
     </template>
@@ -38,7 +38,7 @@ const list=computed(()=>props.profiles.profiles.filter(p=>(p.label+' '+p.model).
 .selector span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .selector svg{width:15px;transition:transform .18s}
 .selector[aria-expanded=true] svg{transform:rotate(180deg)}
-.loading{animation:turn 1s linear infinite}
+.loading{animation:turn 1s linear 5}
 .model-menu{width:min(270px,80vw)}
 .model-menu small{display:flex;align-items:center;gap:8px;padding:7px 12px}
 .model-menu input{width:100%;margin-bottom:5px}

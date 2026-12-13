@@ -17,7 +17,7 @@
 .ob-status[data-state=complete]{color:var(--success)}
 .ob-status[data-state=failed]{color:var(--danger)}
 .ob-status[data-state=running]{color:var(--accent)}
-.ob-status[data-state=running]::before{animation:ob-pulse 1.3s ease-in-out infinite alternate}
+.ob-status[data-state=running]::before{animation:ob-pulse 1.25s ease-in-out 4 alternate}
 .ob select {appearance:none;padding:7px 30px 7px 12px;border-radius:10px;background:linear-gradient(45deg,transparent 50%,var(--muted) 50%) right 15px center / 5px 5px no-repeat, linear-gradient(135deg,var(--muted) 50%,transparent 50%) right 10px center / 5px 5px no-repeat,var(--surface);cursor:pointer}
 .ob select:hover {border-color:var(--muted)}
 .ob-tabs button svg.lucide {width:16px;height:16px}
@@ -26,7 +26,7 @@
 .ob-detail .ob-facts small {font-weight:400;margin-bottom:3px}
 @keyframes ob-select{from{transform:scaleX(0)}}
 @keyframes ob-pulse{to{opacity:.35}}
-.ob .spinner{animation:turn 1s linear infinite}
+.ob .spinner{animation:turn 1s linear 5}
 dialog.logs .ob-head{margin-bottom:8px}
 dialog.logs{margin:0 0 0 auto;width:min(760px,100vw);height:100dvh;max-height:none;max-width:100vw;border-radius:16px 0 0 16px;background:var(--canvas);animation:drawer .25s var(--ease)}
 @keyframes drawer{from{transform:translateX(100%)}}
