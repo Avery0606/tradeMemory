@@ -35,7 +35,7 @@ Python 启动桌面程序，WebView2 加载本地 Vue 构建产物。界面通�
 .\.venv\Scripts\python.exe -m pip install -e ".[test]"
 npm --prefix web run build
 if ($LASTEXITCODE) { throw "前端构建失败" }
-foreach ($name in 'layout','location','desktop','conversations','materials','model_protocol','rules','approval_desktop','judgments','close_reviews','journal','agent_context','memory','memory_desktop','observability','remaining') {
+foreach ($name in 'layout','shell','location','desktop','conversations','materials','model_protocol','rules','approval_desktop','judgments','close_reviews','journal','agent_context','memory','memory_documents','memory_policy','memory_desktop','observability','remaining') {
     .\.venv\Scripts\python.exe "tests/check_$name.py"
     if ($LASTEXITCODE) { throw "验收失败 $name" }
 }
@@ -43,6 +43,9 @@ foreach ($name in 'layout','location','desktop','conversations','materials','mod
 
 | 检查 | 覆盖内容 |
 | --- | --- |
+| `memory_policy` | 空扫描跳过、档案核验、归档上限、历史检索、抽样和独立证据 |
+| `memory_documents` | 整篇 Markdown 保存、来源保留、并发冲突、AI 草稿隔离和重启 |
+| `shell` | 原生窗口、托盘、关闭偏好、记忆编辑、系统提示词和并发冲突 |
 | `location` | 临时工作区迁移、取消、多窗口、校验回退、记忆库、凭据关联和离线保护 |
 | `layout`、`desktop` | 四种窗口宽度、键盘交互、桌面通信、滚动和侧栏。设置 `TRADEMEMORY_SCREENSHOTS` 可保留截图 |
 | `conversations`、`materials` | 重启、草稿、并发回复、停止和重试、拖放、粘贴及附件原件 |
@@ -72,7 +75,7 @@ foreach ($name in 'layout','location','desktop','conversations','materials','mod
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -e ".[release]"
 .\.venv\Scripts\python.exe packaging/build_windows.py
-.\.venv\Scripts\python.exe tests/check_release.py dist/TradeMemory-1.0.1-x64.msi
+.\.venv\Scripts\python.exe tests/check_release.py dist/TradeMemory-1.1.0-x64.msi
 ```
 
 验收脚本从 MSI 提取程序，在临时工作区通过真实窗口验证首次和再次使用。加 `--install` 会在本机尚未安装同一产品时，临时执行当前用户安装，验证开始菜单入口并卸载。桌面进程仅保留 Windows 系统目录的 PATH。模型协议由本机受控端点提供。

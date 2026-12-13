@@ -1,6 +1,7 @@
 import asyncio
 from threading import Thread
 
+from .shell import WindowApi
 from .conversations import Conversations
 from .memories import Archive, MemoryApi
 from ..models.client import ModelError, generate, history, probe, public_error, recovery_reason
@@ -16,7 +17,7 @@ from ..workspace.deletion import impact, remove
 from ..runs import Run, RunIndex, current_run, overview, records, restore_text_offsets
 
 
-class DesktopBridge(MemoryApi, Conversations):
+class DesktopBridge(WindowApi, MemoryApi, Conversations):
     def __init__(self, store: SessionStore, location=None):
         super().__init__(store)
         self._location = location

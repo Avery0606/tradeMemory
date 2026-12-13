@@ -2,6 +2,7 @@
 import { highlight, play } from './ui/motion'
 import { api, desktop, type Profiles, type Deletion, type Material, type Turn, type Snapshot, type Version } from './bridge'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import WindowControls from './ui/WindowControls.vue'
 import Strategy from './strategy/Strategy.vue'
 import MemorySettings from './settings/MemorySettings.vue'
 import ChatComposer from './chat/ChatComposer.vue'
@@ -25,11 +26,18 @@ const records = ref<InstanceType<typeof RunRecords>>()
 const settings=ref<InstanceType<typeof ModelSettings>>()
 const composer=ref<InstanceType<typeof ChatComposer>>()
 const sidebar=ref<InstanceType<typeof Sidebar>>()
-const strategy=ref<InstanceType<typeof Strategy>>()
+const strategy=ref(false)
+function openStrategy(){
+  platform.value=false
+  journal.value=false
+  strategy.value=true
+  if(narrow.matches)visible.value=false
+}
 const guideFiles=ref<HTMLInputElement>()
 async function guide(text:string){
   const id=view.value?.turns.length||view.value?.draft||view.value?.attachments.length?await create():active.value
   if(!id)return
+  strategy.value=false
   journal.value=false
   platform.value=false
   views[id].draft=text
@@ -52,17 +60,21 @@ const journal=ref(false)
 const library=ref<InstanceType<typeof Journal>>()
 async function openLibrary(id?:string){
   platform.value=false
+  strategy.value=false
   journal.value=true
   if(narrow.matches)visible.value=false
   await nextTick()
   await library.value?.load(id)
 }
-async function tradeChat(row?:Trade){
+async function startChat(mode:'chat'|'trade', row?:Trade){
   const id=await create()
   if(!id)return
   if(row)views[id].trade={id:row.trade_id,label:row.symbol+' · '+row.day}
-  else views[id].draft='帮我在复盘库记一单，'
+  else if(mode==='trade')views[id].draft='帮我在复盘库记一单，'
+  strategy.value=false
+  platform.value=false
   journal.value=false
+  if(narrow.matches)visible.value=false
   await nextTick()
   composer.value?.focus()
 }
@@ -154,6 +166,7 @@ async function source(ref: string, event: MouseEvent, line?: number) {
       archiveDialog.value?.showModal()
     } else if (item.session && item.message) {
       historyDialog.value?.close()
+      strategy.value=false
       await choose(item.session)
       await locateMessage(item.message)
     }
@@ -231,13 +244,13 @@ function bottom(){
  if(stream.value)stream.value.scrollTop=stream.value.scrollHeight
  trackPosition()
 }
-watch([active,platform,journal],async([id,page,inLibrary])=>{
+watch([active,platform,journal,strategy],async([id,page,inLibrary,inStrategy])=>{
  trackPosition()
  reading=''
  if(narrow.matches)visible.value=false
- if(page||inLibrary)return
+ if(page||inLibrary||inStrategy)return
  await nextTick()
- if(!stream.value||id!==active.value||platform.value||journal.value)return
+ if(!stream.value||id!==active.value||platform.value||journal.value||strategy.value)return
  reading=id
  composer.value?.focus()
  const saved=positions.get(id)
@@ -254,42 +267,62 @@ const observer=new ResizeObserver(()=>{if(reading&&!away.value)bottom()})
 watch(messages,(el,prev)=>{if(prev)observer.unobserve(prev);if(el)observer.observe(el)})
 async function locate(id:string,turn?:string){
  await choose(id)
+ strategy.value=false
  journal.value=false
  platform.value=false
  if(narrow.matches)visible.value=false
  await nextTick()
  if(turn)await locateMessage(view.value?.turns.find(t=>t.user.turn===turn)?.user.id??turn)
 }
+function trayAction(event:Event){
+  if(!ready.value || document.querySelector('dialog[open]'))return
+  const action=(event as CustomEvent<string>).detail
+  switch(action){
+    case 'chat':
+    case 'trade': return startChat(action)
+    case 'journal': return openLibrary()
+    case 'strategy': return openStrategy()
+    case 'settings': return settings.value?.open()
+  }
+}
 function keys(e:KeyboardEvent){
  if(document.querySelector('dialog[open],:popover-open'))return
- if(e.key==='Escape'&&narrow.matches)visible.value=false
+ if(e.key==='Escape'){
+   if(narrow.matches&&visible.value)visible.value=false
+   else strategy.value=false
+ }
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();sidebar.value?.search()}
 }
 onMounted(()=>{
  narrow.addEventListener('change',widths)
  window.addEventListener('keydown',keys)
+ window.addEventListener('tray-action',trayAction)
  observer.observe(stream.value!)
 })
 onUnmounted(()=>{
  observer.disconnect()
  narrow.removeEventListener('change',widths)
  window.removeEventListener('keydown',keys)
+ window.removeEventListener('tray-action',trayAction)
 })
 </script>
 <template>
   <div class="workspace" :class="{collapsed:!visible}">
-    <Sidebar ref="sidebar" :sessions="summaries" :current="active" :views="views" :ready="ready" :show-brand="visible&&(!!view?.turns.length||platform||journal)" :platform="platform"
-      :journal="journal" @strategy="strategy?.open()" @library="openLibrary()" @create="journal=false;platform=false;create()" @choose="locate" @edit="editSession" @remove="previewDelete" @toggle="visible=false" @observe="journal=false;platform=true;if(narrow.matches)visible=false">
+    <WindowControls/>
+    <Sidebar ref="sidebar" :sessions="summaries" :current="active" :views="views" :ready="ready" :show-brand="visible&&(!!view?.turns.length||platform||journal||strategy)" :platform="platform"
+      :journal="journal" :strategy="strategy" @strategy="openStrategy" @library="openLibrary()" @create="startChat('chat')" @choose="locate" @edit="editSession" @remove="previewDelete" @toggle="visible=false" @observe="strategy=false;journal=false;platform=true;if(narrow.matches)visible=false">
       <ModelSettings ref="settings" :profiles="profiles" @changed="profiles=$event" @documents="showVersions()"/>
     </Sidebar>
-    <Strategy ref="strategy" @source="source" @trade="openLibrary" @version="showVersions"
-      @start="guide('请一次问我一个问题，帮我整理现有交易方法，建立我的交易策略。')"/>
+    <Strategy v-if="strategy" @back="strategy=false" @source="source" @trade="openLibrary" @version="showVersions"
+      @start="guide('请一次问我一个问题，帮我整理现有交易方法，建立我的交易策略。')">
+      <IconButton v-if="!visible" label="打开会话栏" @click="visible=true"><PanelLeftOpen/></IconButton>
+    </Strategy>
     <button :inert="!visible" tabindex="-1" class="scrim" aria-label="关闭导航" @click="visible=false"/>
-    <Journal :sessions="summaries.map(s=>s.id)" ref="library" v-show="journal" @chat="tradeChat" @locate="locate" @open="(f,e,group)=>viewer?.open(f,e,1,group)">
+    <Journal :sessions="summaries.map(s=>s.id)" ref="library" v-show="journal" @chat="startChat('trade',$event)" @locate="locate" @open="(f,e,group)=>viewer?.open(f,e,1,group)">
       <IconButton v-if="journal&&!visible" label="打开会话栏" @click="visible=true"><PanelLeftOpen/></IconButton>
       <IconButton v-if="journal" label="返回对话" @click="journal=false"><ArrowLeft/></IconButton>
     </Journal>
-    <main v-show="!platform&&!journal" class="chat" :class="{fresh:!view?.turns.length,dragging}" @paste="paste"
+    <main v-show="!platform&&!journal&&!strategy" class="chat" :class="{fresh:!view?.turns.length,dragging}" @paste="paste"
       @dragover.prevent="dragging=!!$event.dataTransfer?.types.includes('Files')" @dragleave="leave" @dragend="dragging=false" @drop.prevent="dragging=false;drop($event)">
       <header class="topbar">
         <IconButton v-if="!visible" id="nav-toggle" label="打开会话栏" @click="visible=true"><PanelLeftOpen/></IconButton>
@@ -300,7 +333,7 @@ onUnmounted(()=>{
         <MemorySettings v-if="view?.turns.length&&hasModelSettings" :key="active" :session="active" :disabled="!!running||view.busy"/>
       </header>
       <section id="stream" ref="stream" aria-label="对话消息" @scroll="trackPosition">
-        <div v-if="!view?.turns.length" class="empty"><BrandMark hero :ready="ready&&!platform&&!journal"/><h2>想复盘哪笔交易？</h2>
+        <div v-if="!view?.turns.length" class="empty"><BrandMark hero :ready="ready&&!platform&&!journal&&!strategy"/><h2>想复盘哪笔交易？</h2>
           <div v-if="hasModelSettings" class="first-steps">
             <button @click="guide('请一次问我一个问题，了解我的交易习惯和分析方法。')">了解我的交易习惯</button>
             <button @click="guideFiles?.click()">导入策略或历史交易</button>
@@ -323,7 +356,7 @@ onUnmounted(()=>{
         <label v-if="ready&&!hasModelSettings" class="simulate"><input v-model="failNext" type="checkbox">模拟下一次请求失败</label>
       </div>
     </main>
-    <RunRecords ref="records" :active="platform" :sessions="summaries" @navigate="journal=false;platform=true" @locate="locate">
+    <RunRecords ref="records" :active="platform" :sessions="summaries" @navigate="strategy=false;journal=false;platform=true" @locate="locate">
       <template #navigation>
         <IconButton v-if="!visible" label="打开会话栏" @click="visible=true"><PanelLeftOpen/></IconButton>
         <IconButton label="返回对话" @click="platform=false"><ArrowLeft/></IconButton>

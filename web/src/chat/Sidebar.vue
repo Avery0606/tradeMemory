@@ -8,7 +8,7 @@ import { play } from '../ui/motion'
 import BrandMark from '../ui/BrandMark.vue'
 import Popup from '../ui/Popup.vue'
 
-const props=defineProps<{showBrand:boolean; sessions:Summary[]; current:string; views:Record<string,SessionView>; ready:boolean; platform:boolean; journal:boolean}>()
+const props=defineProps<{showBrand:boolean; sessions:Summary[]; current:string; views:Record<string,SessionView>; ready:boolean; platform:boolean; journal:boolean; strategy:boolean}>()
 const marker=()=>document.querySelector('.thread-row.active .current-line')
 watch(()=>props.current,async id=>{
   const previous=marker()?.getBoundingClientRect().top
@@ -73,13 +73,13 @@ defineExpose({search})
     <button class="nav-link new-chat" :disabled="!ready" @click="emit('create')"><SquarePen/>新对话</button>
     <button class="nav-link" @click="search"><Search/>搜索会话<kbd>Ctrl K</kbd></button>
     <button class="nav-link" :aria-current="journal?'page':undefined" :disabled="!ready" @click="emit('library')"><LibraryBig/>复盘库</button>
-    <button class="nav-link" :disabled="!ready" @click="emit('strategy')"><BookOpen/>交易策略</button>
+    <button class="nav-link" :aria-current="strategy?'page':undefined" :disabled="!ready" @click="emit('strategy')"><BookOpen/>交易策略</button>
     <nav aria-label="会话历史">
       <section v-for="[group,items] in groups" :key="group">
         <h3>{{group}}</h3>
-        <div v-for="s in items" :key="s.id" class="thread-row" :class="{active:current===s.id && !platform && !journal}">
-          <span v-if="current===s.id&&!platform&&!journal" aria-hidden="true" class="current-line"/>
-          <button class="thread" :data-session="s.id" :title="s.title" :aria-current="current===s.id && !platform && !journal?'page':undefined" @click="select(s.id)">
+        <div v-for="s in items" :key="s.id" class="thread-row" :class="{active:current===s.id && !platform && !journal && !strategy}">
+          <span v-if="current===s.id&&!platform&&!journal&&!strategy" aria-hidden="true" class="current-line"/>
+          <button class="thread" :data-session="s.id" :title="s.title" :aria-current="current===s.id && !platform && !journal && !strategy?'page':undefined" @click="select(s.id)">
             <span>{{s.title}}</span>
             <i v-if="views[s.id]?.turns.some(t=>t.reply.approval)" title="等待审批" aria-label="等待审批"/>
             <LoaderCircle v-else-if="views[s.id]?.turns.at(-1)?.reply.status==='running'" class="spinner" aria-label="进行中"/>

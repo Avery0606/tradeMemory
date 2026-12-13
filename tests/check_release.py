@@ -191,6 +191,7 @@ def verify(msi, exe, root, server):
                 except subprocess.TimeoutExpired:
                     subprocess.run(["taskkill.exe","/PID",str(process.pid),"/T","/F"],check=True,capture_output=True)
                     process.wait(timeout=10)
+                    raise AssertionError("Native window failed to close with saved exit preference")
         print("058–060 verified MSI executable, clean PATH, first run and restart")
     finally:
         cfg = ModelSettings(workspace)

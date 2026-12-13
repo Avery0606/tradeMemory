@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..journal import summarize
+from ..models.context import estimate
 from ..workspace.memory import encode, terms, fingerprint
 from ..workspace.files import FileError
 from ..workspace.strategy import restoration, strategy_rows, changes, publish
@@ -86,18 +87,20 @@ def materialize(agent, data):
     """Limit complete items before recording their evidence. Never slice serialized JSON."""
     budget = min(6000, agent.config.limit // 6) if agent.config.limit else 6000
     kept = dict(notes=[], trades=[], reviews=[], matched=data["matched"], statistics=[])
-    if len(encode(data["statistics"])) < budget // 3:
+    if estimate(encode(data["statistics"])) < budget // 3:
         kept["statistics"] = data["statistics"]
     for index in range(max(len(data[k]) for k in ("notes", "trades", "reviews"))):
         for name in ("notes", "trades", "reviews"):
             if index < len(data[name]):
                 kept[name].append(data[name][index])
-                if len(encode(kept)) > budget:
+                if estimate(encode(kept)) > budget:
                     kept[name].pop()
     refs = [ref for source in agent.visual_sources for ref in source]
     refs.extend(ref for n in kept["notes"] for ref in n["evidence"])
     refs.extend("trade:" + r["trade_id"] for r in kept["trades"])
     refs.extend("version:" + r["version"] for r in kept["reviews"])
+    # An editor paragraph has no raw chat message. Do not render a broken chat link.
+    refs = [ref for ref in refs if not ref.startswith("editor:")]
     if refs:
         with agent.active():
             previous = agent.reply.get("memory_refs", [])
@@ -155,7 +158,7 @@ def plan(agent, name, args):
     op = args["operation"]
     preview = args["body"]
     if op not in ("search", "remember"):
-        note = next((n for n in bridge._memory.notes(True) if n["id"] == args["id"]), None)
+        note = bridge._memory.lookup(args["id"])
         if not note:
             raise FileError("请先查询对应的记忆。")
         preview = note["body"] + " → " + (preview or op)

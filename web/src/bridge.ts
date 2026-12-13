@@ -84,7 +84,17 @@ export interface Reply {
 }
 export interface Turn { user: UserMessage; reply: Reply }
 export interface StorageLocation { root:string; enabled:boolean; pending:string; notice:string }
+export type CloseChoice = 'ask'|'exit'|'tray'
+export interface MemoryDocument {
+  name:string; body:string; updated:string; version:string
+}
 interface Api {
+  is_maximized():Promise<boolean>
+  window_action(action:string):Promise<void>
+  close_preference(choice?:CloseChoice):Promise<CloseChoice>
+  memory_library():Promise<MemoryDocument[]>
+  save_memory_document(name:string,body:string,version:string):Promise<{document:MemoryDocument}|{error:string}>
+  rewrite_memory_document(name:string,body:string,instruction:string):Promise<{body:string}|{error:string}>
   storage_location():Promise<StorageLocation>
   change_location(cancel:boolean):Promise<StorageLocation>
   memory_status():Promise<ArchiveState>

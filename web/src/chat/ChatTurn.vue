@@ -113,17 +113,6 @@ async function copy(){
         <span>{{r.error||(r.status==='stopped'?'已停止生成':'本轮生成失败')}}</span>
         <button v-if="r.status==='failed'" class="outline retry" :disabled="busy" @click="$emit('retry')"><RefreshCcw/>重试本轮</button>
       </div>
-      <details v-if="r.memory_refs?.length" class="references">
-        <summary>相关资料 · {{r.memory_refs.length}}</summary>
-        <div class="links">
-          <template v-for="(key,i) in r.memory_refs" :key="key">
-            <button v-if="key.startsWith('trade:')" @click="$emit('trade',key.slice(6))">交易 {{i+1}}</button>
-            <button v-else-if="key.startsWith('version:')||key.startsWith('reviews/')" @click="$emit('version',key.replace(/^version:/,''))">复盘 {{i+1}}</button>
-            <button v-else-if="key.startsWith('material:')" @click="$emit('source',key,$event)">原图 {{i+1}}</button>
-            <button v-else @click="$emit('source','message:'+key,$event)">对话 {{i+1}}</button>
-          </template>
-        </div>
-      </details>
       <footer v-if="r.status!=='running'" class="message-actions">
         <IconButton v-if="r.text||assessment" label="复制回答" @click="copy"><Check v-if="copied==='已复制'"/><Clipboard v-else/></IconButton>
         <IconButton class="message-link" label="回到本轮提问" @click="$emit('locate',user.id??user.turn)"><LocateFixed/></IconButton>
@@ -135,8 +124,6 @@ async function copy(){
   </article>
 </template>
 <style scoped>
-.references{font-size:13px;color:var(--muted)}
-.references summary{cursor:pointer}
 article{overflow-wrap:anywhere;padding-block:12px 20px}
 .message-source{display:grid;justify-items:end;gap:8px;outline:none}
 .user-message{background:var(--hover);border-radius:18px 18px 4px 18px;padding:10px 16px;max-width:85%;font-size:var(--message-size,16px);line-height:1.65;white-space:pre-wrap}

@@ -55,6 +55,7 @@ def main():
         subprocess.run(["npm.cmd", "--prefix", "web", "run", "build"], cwd=ROOT, check=True)
         subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed",
                         "--icon", str(ROOT / "packaging/TradeMemory.ico"), "--name", "TradeMemory", "--specpath", "build", "--paths", str(ROOT),
+                        "--add-data", f"{ROOT / 'packaging/TradeMemory.ico'};packaging",
                         "--add-data", f"{ROOT / 'web/dist'};web/dist", "--collect-all", "webview",
                         "--add-data", f"{ROOT / 'tradememory/agent/prompts'};tradememory/agent/prompts",
                         "--collect-all", "pythonnet", "--collect-all", "clr_loader",

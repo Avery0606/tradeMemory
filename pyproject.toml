@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tradememory"
-version = "1.0.1"
+version = "1.1.0"
 requires-python = ">=3.11"
 dependencies = ["pywebview>=6,<7", "Pillow>=11", "openai>=2,<3", "pydantic>=2,<3", "keyring>=25"]
 
@@ -20,4 +20,4 @@ include = ["tradememory", "tradememory.*"]
 namespaces = false
 
 [tool.setuptools.package-data]
-"tradememory.agent" = ["prompts/*.md", "prompts/skills/*.md"]
+"tradememory.agent" = ["prompts/*.md", "prompts/skills/*.md", "prompts/archive/*.md"]

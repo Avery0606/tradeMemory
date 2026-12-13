@@ -46,7 +46,7 @@ class Search(Request):
 
 
 CORE = {
-    "search_memory": (Search, "按关键词或类别查个人记忆及相关案例。空查询列出近期记忆。"),
+    "search_memory": (Search, "按关键词或类别查个人记忆及相关案例。空查询列出近期记忆。核对原话时用 read 读取 message:会话ID/消息ID。"),
     "load_skill": (Load, "加载指定能力和对应工具。"),
     "discover_tools": (Discover, "按组启用业务工具。sources 返回当前日期、来源索引、上次查询引用。"),
 }

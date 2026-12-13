@@ -17,6 +17,12 @@ with TemporaryDirectory() as folder, sync_playwright() as driver:
       model:'Test',profile:'a',total_ms:850,first_ms:300,usage:{total_tokens:120},requests:[],
       actions:[{id:'one',name:'read',status:'complete',result:'完成',offset_ms:320,duration_ms:50}]}
     window.pywebview={api:{
+      is_maximized:async()=>false,
+      window_action:async action=>{window.action=action},
+      close_preference:async()=> 'ask',
+      memory_library:async()=>['MEMORY.md','USER.md','EXPERIENCE.md'].map(name=>({name,version:'v',body:'## 交易偏好\\n\\n先确认收盘。'})),
+      rewrite_memory_document:async()=>({body:'## 改写草稿'}),
+      save_memory_document:async(name,body)=>({document:{name,body,version:'v2'}}),
       strategy_state:async()=>({current:{id:'two',version:'v2'},versions:[
         {id:'two',version:'v2',origin:'AI 自动整理',updated:session.updated,reason:'按照用户反思补充确认条件'},
         {id:'one',version:'v1'}]}),
@@ -31,6 +37,7 @@ with TemporaryDirectory() as folder, sync_playwright() as driver:
       archive_memory:async()=>({running:false,completed:3,total:3,pending:0,materials:0}),
       auto_memory:async auto=>({auto,pending:3,materials:1}),
       list_sessions:async()=>[session], get_session:async()=>({turns:[{user:{turn:'b',text:'回顾今天的交易'},reply:{...run,
+        memory_refs:["msg1","trade:t","version:v","material:m"],
         actions:[{...run.actions[0],name:'search_memory',text_offset:2},
           {id:'two',name:'show',status:'complete',text_offset:2,display:{statistics:[{unit:'USDT',known:0,count:1,wins:0,losses:0,pnl:'0'}]}}],
         text:'📎好## 复盘\\n已经完成。',stages:['已加载 1 个附件'],thoughts:{0:{text:'测试模型输出',summary:false}}}}]}),
@@ -41,6 +48,7 @@ with TemporaryDirectory() as folder, sync_playwright() as driver:
     page.goto(bundle.as_uri())
     page.set_default_timeout(4000)
     page.locator('.reply').wait_for()
+    assert not page.locator('.reply .references, .reply summary:has-text("相关资料")').count()
     assert 'NaN' not in page.locator('.presentation').inner_text()
     assert page.locator('.reply-text').first.inner_text() == '📎好'
     assert page.locator('.actions').first.inner_text().startswith('检索记忆')
@@ -108,7 +116,22 @@ with TemporaryDirectory() as folder, sync_playwright() as driver:
         page.locator('.memory-options input').check()
         page.locator('.memory-options .primary').click()
         page.get_by_text('已归档 3 项').wait_for()
+        page.locator('.library-open').click()
+        page.locator('.library .markdown h2').wait_for()
         check(f'memory{width}')
+        page.locator('.library nav button').nth(1).click()
+        page.locator('.library .actions button').first.click()
+        page.locator('.library textarea').fill('## 新标题')
+        page.locator('.library .actions button').first.click()
+        assert page.locator('.library .markdown h2').inner_text()=='新标题'
+        page.locator('.library form input').fill('改写')
+        page.locator('.library form button').click()
+        page.get_by_text('改写草稿',exact=True).wait_for()
+        page.get_by_text('撤销改写',exact=True).click()
+        assert page.locator('.library .markdown h2').inner_text()=='新标题'
+        page.locator('.library .actions .primary').click()
+        page.get_by_text('已保存',exact=True).wait_for()
+        page.keyboard.press('Escape')
         page.keyboard.press('Escape')
         page.get_by_role('button',name='交易策略',exact=True).click()
         page.locator('.strategy ins').wait_for()

@@ -15,6 +15,8 @@ def run_window(window, verify):
         except BaseException as exc:
             result.set_exception(exc)
         finally:
+            if hasattr(window._js_api, "_shell"):
+                window._js_api._shell.exiting = True
             window.destroy()
 
     webview.start(check, gui="edgechromium")

@@ -70,7 +70,13 @@ async function check(expression, label) { await until(() => js(expression),label
 try {
   await check('!!document.querySelector(".thread[aria-current]")','bridge session')
   if (await js('window.pywebview.api.echo("desktop")') !== 'desktop') throw Error('bridge echo failed')
+  await check('document.querySelectorAll(".window-buttons button").length===3','native window controls')
+  const preference = await js('window.pywebview.api.close_preference()')
+  if (preference !== (phase === 'first' ? 'ask' : 'exit')) throw Error('Incorrect saved close preference')
   if (phase === 'first') {
+    await click('.window-buttons button:last-child')
+    await check(q('.close-window') + '.open','close choices')
+    await click('.close-window .outline')
     await js("Array.from(document.querySelectorAll('#navigation button')).find(b=>b.textContent.trim()==='复盘库').click()")
     await check("document.querySelector('.journal .zero')?.textContent.includes('记下第一笔交易')", 'packaged journal')
     await click('.journal [aria-label="返回对话"]')
@@ -129,5 +135,6 @@ try {
     await click('.messages article:last-child .rule-ref')
     await check(q('dialog[open] pre') + '?.textContent.includes("大于130")','v2 current')
   }
+  await js("window.pywebview.api.close_preference('exit')")
   console.log('Packaged native window passed:', phase)
 } finally { ws.close() }

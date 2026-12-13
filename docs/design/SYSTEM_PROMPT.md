@@ -29,7 +29,7 @@ Agent
     └── 记录请求、估算用量与服务商实际用量
 \`\`\`
 
-[指令资源](../../tradememory/agent/prompts)和[组装器](../../tradememory/agent/context.py)随程序打包。USER、MEMORY、STRATEGY_INDEX 是对 SQLite 和生效策略的只读投影。无需维护第二份 Markdown。这里链接的 MEMORY.md 是设计手册，不会发给模型。
+[指令资源](../../tradememory/agent/prompts)和[组装器](../../tradememory/agent/context.py)随程序打包。USER、MEMORY、STRATEGY_INDEX 是对 SQLite 和生效策略的只读投影。在「设置 → 记忆 → 记忆摘要」编辑 [Markdown 文档](../../tradememory/workspace/memory_documents.py)。正文引用 SQLite 中的活跃记忆并记录排版，未改动的段落保留原始来源。保存时核对文档版本。USER.md 对应个人档案，MEMORY.md 对应偏好，EXPERIENCE.md 对应可检索的经历和观察。这里链接的 MEMORY.md 是设计手册，不会发给模型。
 
 在相同工作区状态下，普通对话的 system 与本轮文字、附件、会话 UUID 无关。每次模型请求重新投影最新数据，记忆编辑或策略切换在下次请求生效。已固定版本的判断沿用原版本。没有问候正则或前置分类模型。既有截图核对、相似复盘比较、收盘工作流仍有各自的触发条件和结构化请求。
 
@@ -43,11 +43,11 @@ Agent
 
 ### 记忆生命周期
 
-[归档](../../tradememory/agent/archive.py)固定来源版本，跳过未完成轮次和手动编辑来源。来源或记忆版本变化时拒绝过期写入。每个来源的提取和进度一起提交，失败的整合保留 dirty 状态。整合按完整条目分批，不截断 JSON，每批保留全库分单位统计。每条派生观察至少要有当前批中的两个来源。跨批同文合并，冲突的策略草案不发布，多批建议须人工确认。批界两侧的零散证据可能无法被联合识别。
+[归档](../../tradememory/agent/archive.py)固定来源版本，跳过未完成轮次和手动编辑来源。来源或记忆版本变化时拒绝过期写入。每个来源的提取和进度一起提交，失败的整合保留 dirty 状态。整合按[记忆预算](MEMORY.md)选择完整条目，附全库分单位统计。每条新经验至少要有当前批中的两个独立事件。抽样时禁止生成策略变更。样本以外的零散证据可能无法被联合识别。
 
 [记忆库](../../tradememory/workspace/memory.py)在编辑后使旧推断和建议失效。纠正或遗忘会抑制相同正文再次归档。静默条目退出常驻和普通检索，管理工具仍可查找并恢复。遗忘不删除原始对话，换一种说法的同义内容仍可能再次出现。已发送的历史请求不会改写。
 
-运行记录 JSON 的 budget.system_sections 和 budget.tool_definitions 是本地估算，tool_names 是本次提供的工具。usage 来自服务商。「相关资料」列出返回资料的去重来源，最多 12 项，不代表最终回复逐条引用。
+运行记录 JSON 的 budget.system_sections 和 budget.tool_definitions 是本地估算，tool_names 是本次提供的工具。usage 来自服务商。回复数据中的 `memory_refs` 保留最多 12 项去重后的检索来源，聊天界面不展示这份清单。
 
 ## 重构前的样本
 

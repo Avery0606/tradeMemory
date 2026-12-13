@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { play } from '../ui/motion'
-import { api, type Profiles, type StorageLocation } from '../bridge'
+import { api, desktop, type CloseChoice, type Profiles, type StorageLocation } from '../bridge'
 import { computed, nextTick, ref } from 'vue'
 import { Folder, Brain, Activity, Check, HardDrive, Server, Settings, SlidersHorizontal, X } from 'lucide-vue-next'
 import IconButton from '../ui/IconButton.vue'
+import MemoryLibrary from './MemoryLibrary.vue'
 import MemorySettings from './MemorySettings.vue'
 import BridgeProbe from './BridgeProbe.vue'
 import ModelEditor from './ModelEditor.vue'
@@ -30,6 +31,18 @@ const confirmation = ref<{ title: string; detail: string; action: string; accept
 const active = computed(() => props.profiles.profiles.find(p => p.id === props.profiles.active))
 const { preferences, volatile } = usePreferences()
 
+const closeChoice=ref<CloseChoice>('ask')
+const closeError=ref('')
+async function preference(event?:Event){
+  if(!desktop()?.close_preference)return
+  try{
+    closeChoice.value=await api().close_preference((event?.target as HTMLSelectElement)?.value as CloseChoice)
+    closeError.value=''
+  }catch{
+    closeError.value='无法读取或保存关闭偏好。'
+    if(event)(event.target as HTMLSelectElement).value=closeChoice.value
+  }
+}
 const mode = ref('')
 const modeError = ref('')
 const updatingMode = ref(false)
@@ -80,6 +93,7 @@ async function loadStorage() {
   finally { loading.value = false }
 }
 function select(target: Tab) {
+  if(target==='general')void preference()
   tab.value = target
   if (target === 'data') void loadStorage()
   if (body.value) body.value.scrollTop = 0
@@ -142,6 +156,14 @@ defineExpose({ open })
               <p v-if="modeError" role="alert">{{ modeError }} <button class="outline" @click="approvalMode()">重试</button></p>
               <p>“帮我审批”允许 AI 放行低风险操作。高风险或无法判断时仍会询问你。</p>
               <p>读取 .env、删除生效策略仍需你批准。</p>
+              <label v-if="desktop()?.close_preference" class="row">关闭窗口时
+                <select id="close-action" :value="closeChoice" @change="preference">
+                  <option value="ask">每次询问</option>
+                  <option value="tray">最小化到系统托盘</option>
+                  <option value="exit">直接退出</option>
+                </select>
+              </label>
+              <p v-if="closeError" role="alert">{{closeError}}</p>
               <h3>外观</h3>
               <div class="row">配色
                 <div class="options" role="group" aria-label="配色">
@@ -166,7 +188,10 @@ defineExpose({ open })
                 <div class="row">粘贴截图<kbd>Ctrl + V</kbd></div>
               </details>
             </div>
-            <MemorySettings v-if="tab === 'memory'" />
+            <template v-if="tab==='memory'">
+              <MemoryLibrary/>
+              <MemorySettings/>
+            </template>
             <div v-show="tab === 'data'" class="tab-content">
               <template v-if="storage">
                 <div class="row">本地会话<strong>{{ storage.sessions }}</strong></div>

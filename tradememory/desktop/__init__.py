@@ -6,6 +6,7 @@ import webview
 
 from ..workspace.sessions import SessionStore
 from ..workspace.storage import default_data_dir, initialize_data_dir
+from .shell import Shell
 from .bridge import DesktopBridge
 from .conversations import SampleConversations
 
@@ -21,12 +22,15 @@ def create_window(data_dir: Path | None = None, *, sample=False, location=None) 
         str(entry),
         js_api=bridge,
         text_select=True,
+        frameless=not sample,
+        easy_drag=False,
         width=1440,
         height=900,
         min_size=(560, 420),
     )
     if not sample:
         bridge._window = window
+        bridge._shell = Shell(window)
         Thread(target=bridge._archive.schedule, daemon=True).start()
         window.events.closed += bridge._shutdown
     return window
