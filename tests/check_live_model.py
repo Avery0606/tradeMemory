@@ -8,10 +8,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from support.desktop import LiveCheck, run_window
+from support.live import active_config
 from tradememory.desktop import create_window
 from tradememory.models.client import marker_image
 from tradememory.models.settings import ModelSettings
-from tradememory.workspace.storage import default_data_dir
 
 
 class ModelCheck(LiveCheck):
@@ -31,9 +31,10 @@ class ModelCheck(LiveCheck):
         self.settings()
         self.click(".model-settings form button")
         self.wait("document.querySelector('.model-settings [role=status]').textContent === '已保存'")
+        self.click("[data-tab=diagnostics]")
         for kind in ("text", "image", "tools"):
             self.click(f'[data-probe="{kind}"]')
-            self.wait(f"""document.querySelector('[data-result="{kind}"]').textContent === '验证通过'""")
+            self.wait(f"""document.querySelector('[data-result="{kind}"]').textContent.trim() === '验证通过'""")
         self.close_settings()
         self.answer(f"本会话的项目代号为 {marker}，只回复这个代号。", marker)
         self.answer("刚才的项目代号是什么？只回复代号。", marker)
@@ -47,13 +48,13 @@ class ModelCheck(LiveCheck):
         self.pick(path)
         self.count(1)
         self.answer("只回复图片上的数字。", image_marker)
-        self.answer("请调用 get_test_token 工具并输出它返回的随机值。", "")
-        self.wait("lastReply().querySelector('.actions')?.textContent.includes('get_test_token')")
+        self.answer("请调用 discover_tools 工具，group 传 sources，只回复返回的今天日期。", "")
+        self.wait("lastReply().querySelector('.actions')?.textContent.includes('discover_tools')")
         rows = self.read(self.js("current()"))
-        tool = next(a for a in rows[-1]["actions"] if a["name"] == "get_test_token")
-        assert tool["status"] == "complete" and tool["result"] in rows[-1]["text"]
+        tool = next(a for a in rows[-1]["actions"] if a["name"] == "discover_tools")
+        assert tool["status"] == "complete" and tool["result"] == "sources"
         self.send("从1开始逐行列出500个正整数，每个数字独占一行。")
-        self.wait("statusOfReply()==='running' && lastReply().querySelector('.reply-text').textContent.length > 0")
+        self.wait("statusOfReply()==='running' && lastReply().querySelector('.reply-text')?.textContent.length > 0")
         self.click(".stop")
         self.wait("statusOfReply()==='stopped'")
         settings = ModelSettings(self.root)
@@ -66,6 +67,7 @@ class ModelCheck(LiveCheck):
         """)
         self.click(".model-settings form button")
         self.wait("document.querySelector('.model-settings [role=status]').textContent === '已保存'")
+        self.click("[data-tab=diagnostics]")
         self.click('[data-probe="text"]')
         self.wait("document.querySelector('[data-result=text]').textContent.includes('401')")
         self.close_settings()
@@ -104,7 +106,7 @@ if __name__ == "__main__":
     if len(sys.argv) == 4:
         launch(Path(sys.argv[1]), sys.argv[2], sys.argv[3])
     else:
-        source = ModelSettings(default_data_dir()).config()
+        source = active_config()
         if not (source.base_url and source.model and source.key):
             raise SystemExit("请先在默认工作区的模型设置中保存端点、模型名和 API Key。")
         with TemporaryDirectory() as directory:

@@ -13,7 +13,8 @@ class MemoryCall(BaseModel):
     model_config = ConfigDict(extra="forbid")
     operation: Literal["search", "remember", "correct", "forget", "mute", "unmute"]
     id: str = ""
-    kind: Literal["偏好", "经历", "经验", "观察"] = "偏好"
+    kind: Literal["偏好", "经历", "经验", "观察"] | None = None
+    scope: Literal["normal", "profile", "pinned"] | None = None
     body: str = Field("", max_length=1000)
 
 
@@ -38,9 +39,9 @@ GUIDE = """根据用户自己的记忆和生效策略分析，不引入未采用
 用户要求记住或纠正时调用 memory。根据相关性自行选择 show 或纯文字。"""
 
 
-def recall(bridge, query, *, limit=5, explicit=False):
+def recall(bridge, query, *, limit=5, explicit=False, category="全部"):
     memory = bridge._memory
-    notes = memory.search(query, limit=limit * 2, include_muted=explicit)
+    notes = memory.search(query, limit=limit * 2, include_muted=explicit, category=category)
     keys = terms(query)
     matches = []
     relevant = {part for part in keys if part not in {"交易", "复盘", "分析", "查看", "记录"}}
@@ -81,22 +82,37 @@ def recall(bridge, query, *, limit=5, explicit=False):
                 matched=len(rows), statistics=summarize(rows, False))
 
 
-def context(agent, query):
-    data = recall(agent.bridge, query)
-    agent.recalled = data
-    text = encode(data) if any(data.values()) else ""
-    if text or agent.visual_sources:
-        refs = list(dict.fromkeys(
-            [ref for source in agent.visual_sources for ref in source]
-            + [ref for n in data["notes"] for ref in n["evidence"]]
-            + ["trade:" + r["trade_id"] for r in data["trades"]]
-            + ["version:" + r["version"] for r in data["reviews"]]
-        ))[:12]
+def materialize(agent, data):
+    """Limit complete items before recording their evidence. Never slice serialized JSON."""
+    budget = min(6000, agent.config.limit // 6) if agent.config.limit else 6000
+    kept = dict(notes=[], trades=[], reviews=[], matched=data["matched"], statistics=[])
+    if len(encode(data["statistics"])) < budget // 3:
+        kept["statistics"] = data["statistics"]
+    for index in range(max(len(data[k]) for k in ("notes", "trades", "reviews"))):
+        for name in ("notes", "trades", "reviews"):
+            if index < len(data[name]):
+                kept[name].append(data[name][index])
+                if len(encode(kept)) > budget:
+                    kept[name].pop()
+    refs = [ref for source in agent.visual_sources for ref in source]
+    refs.extend(ref for n in kept["notes"] for ref in n["evidence"])
+    refs.extend("trade:" + r["trade_id"] for r in kept["trades"])
+    refs.extend("version:" + r["version"] for r in kept["reviews"])
+    if refs:
         with agent.active():
-            agent.reply["memory_refs"] = refs
-    if agent.config.limit:
-        text = text[:agent.config.limit // 6]
-    return GUIDE + ("\n相关资料（关键词匹配，非策略回测）：" + text[:6000] if text else "")
+            previous = agent.reply.get("memory_refs", [])
+            agent.reply["memory_refs"] = list(dict.fromkeys(previous + refs))[:12]
+    return kept
+
+
+def search(agent, args):
+    data = recall(agent.bridge, args["query"], category=args["category"])
+    return encode(materialize(agent, data))
+
+
+def context(agent, query):
+    data = materialize(agent, recall(agent.bridge, query))
+    return GUIDE + ("\n相关资料（关键词匹配，非策略回测）：" + encode(data) if any(data.values()) else "")
 
 
 def display(bridge, args, known):
@@ -162,6 +178,6 @@ def execute(agent, name, args, proposal, action):
         return dict(kind="text", data="已展示")
     if args["operation"] == "search":
         data = recall(bridge, args["body"], limit=10, explicit=True)
-        return dict(kind="text", data=encode(data), summary="已查询记忆")
+        return dict(kind="text", data=encode(materialize(agent, data)), summary="已查询记忆")
     bridge._memory.edit(args, agent.session + "/" + agent.user["turn"], proposal["stamp"])
     return dict(kind="text", data="记忆已更新")

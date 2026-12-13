@@ -45,7 +45,7 @@ def check(root, server):
         assert payload["stream_options"] == {"include_usage": True}
         if payload["messages"][-1]["role"] == "user":
             gate.wait(5)
-            return 200, [frame(calls=[tool(0, "get_test_token", "{}", "abc")], end="tool_calls"), usage]
+            return 200, [frame(calls=[tool(0, "search_memory", "{}", "abc")], end="tool_calls"), usage]
         result = frame("ok", end="stop")
         result["choices"][0]["delta"].update(reasoning_content="PRIVATE_FIXTURE", reasoning_summary="public summary")
         return 200, [result, usage]

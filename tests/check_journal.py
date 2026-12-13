@@ -187,7 +187,9 @@ def check(root, server):
         t.send("看看ARB那条的详细记录发我")
         complete()
         t.wait("lastReply().querySelector('.trade-links button')?.textContent.includes('ARB/USDT')")
-        assert "ARB/USDT" in server.requests[-1][2]["messages"][0]["content"]
+        messages = server.requests[-1][2]["messages"]
+        assert "ARB/USDT" not in messages[0]["content"]
+        assert any("ARB/USDT" in m["content"] for m in messages if m["role"] == "tool")
         snap("journal-links")
         t.js("lastReply().querySelector('.log-link').click()")
         t.wait("document.querySelector('.logs .ob-flow [data-role=assistant]')?.textContent.includes('done')")

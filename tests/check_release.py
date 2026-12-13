@@ -12,6 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import uuid4
 
 from support.endpoint import endpoint, frame, tool
 from tradememory.models.client import marker_image
@@ -24,11 +25,13 @@ def respond(payload):
     system = messages[0]["content"]
     if payload.get("stream"):
         assert payload["thinking"]["type"]=="enabled"
-        if last["role"] == "tool":
+        if last["role"] == "user":
+            return 200, [frame(calls=[tool(0,"load_skill",'{"skill":"strategy-management"}',"s")],end="tool_calls")]
+        if last["tool_call_id"] != "s":
             thought=frame()
             thought["choices"][0]["delta"]["reasoning_content"]="测试模型思考字段"
             return 200, [thought,frame("已建档。",end="stop")]
-        ref = re.search(r"material:[0-9a-f-]{36}",system).group()
+        ref = re.search(r"material:[0-9a-f-]{36}",last["content"]).group()
         args = [dict(path="rules/首版/交易系统.md",content="R-01 收盘大于100"),
                 dict(path="reviews/历史.md",content="摘要：收盘突破。\n标签：突破\n" + ref + "#L2")]
         return 200, [frame(calls=[tool(i,"write",json.dumps(a),f"w{i}") for i,a in enumerate(args)],end="tool_calls")]
@@ -44,8 +47,54 @@ def respond(payload):
     return 200, {"choices":[{"message":{"role":"assistant","content":json.dumps(body)},"finish_reason":"stop"}]}
 
 
+def isolated_copy(msi, root, name, key):
+    """Keep the original payload and installation tables, isolate product identity and destinations."""
+    import msilib
+    import shutil
+
+    def guid():
+        return "{" + str(uuid4()).upper() + "}"
+
+    path = root / "isolated.msi"
+    shutil.copyfile(msi, path)
+    db = msilib.OpenDatabase(str(path), msilib.MSIDBOPEN_TRANSACT)
+    def change(table, column, value, where=""):
+        view = db.OpenView(f"UPDATE `{table}` SET `{column}`=? " + where)
+        record = msilib.CreateRecord(1)
+        record.SetString(1, value)
+        view.Execute(record)
+        view.Close()
+
+    upgrade = guid()
+    for prop, value in (("ProductCode", guid()), ("ProductName", name), ("UpgradeCode", upgrade)):
+        change("Property", "Value", value, f"WHERE `Property`='{prop}'")
+    change("Component", "ComponentId", guid(), "WHERE `Component`='Application'")
+    for table in ("Registry", "RegLocator"):
+        change(table, "Key", key)
+    change("Shortcut", "Name", name)
+    change("Directory", "DefaultDir", name, "WHERE `Directory`='INSTALLDIR'")
+    # UpgradeCode is part of the Upgrade table primary key. Recreate the row.
+    db.OpenView("DELETE FROM `Upgrade`").Execute(None)
+    version = db.OpenView("SELECT `Value` FROM `Property` WHERE `Property`='ProductVersion'")
+    version.Execute(None)
+    msilib.add_data(db, "Upgrade", [(upgrade, None, version.Fetch().GetString(1), None, 1, None, "PREVIOUSVERSIONS")])
+    version.Close()
+    summary = db.GetSummaryInformation(1)
+    summary.SetProperty(msilib.PID_REVNUMBER, guid())
+    summary.Persist()
+    db.Commit()
+    return path
+
+
 @contextmanager
-def deploy(msi, root, install):
+def deploy(msi, root, install, isolated=False):
+    name = "TradeMemory"
+    key_path = r"Software\TradeMemory\Desktop"
+    if isolated:
+        name = "TM" + uuid4().hex[:6]
+        key_path = "Software\\" + name
+        msi = isolated_copy(msi, root, name, key_path)
+        install = True
     target = root / "payload"
     target.mkdir()
     log = root / "msi.log"
@@ -62,11 +111,11 @@ def deploy(msi, root, install):
         programs = ctypes.create_unicode_buffer(260)
         if ctypes.windll.shell32.SHGetFolderPathW(None, 2, None, 0, programs) != 0:
             raise RuntimeError("无法定位当前用户的开始菜单。")
-        shortcut = Path(programs.value) / "TradeMemory.lnk"
+        shortcut = Path(programs.value) / (name + ".lnk")
         if shortcut.exists():
             raise RuntimeError("已有同名快捷方式，请使用隔离解包验收。")
         try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\TradeMemory\Desktop"):
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path):
                 raise RuntimeError("已有安装目录记录，请使用隔离解包验收。")
         except FileNotFoundError:
             pass
@@ -84,7 +133,7 @@ def deploy(msi, root, install):
         yield exe
     finally:
         if install:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\TradeMemory\Desktop") as key:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
                 recorded = Path(winreg.QueryValueEx(key,"Path")[0])
             if recorded.resolve() != target.resolve():
                 raise RuntimeError("安装记录不属于验收目录，停止清理。")
@@ -153,5 +202,5 @@ def verify(msi, exe, root, server):
 if __name__ == "__main__":
     with TemporaryDirectory() as folder, endpoint() as server:
         msi = Path(sys.argv[1]).resolve()
-        with deploy(msi, Path(folder), "--install" in sys.argv) as exe:
+        with deploy(msi, Path(folder), "--install" in sys.argv, "--install-isolated" in sys.argv) as exe:
             verify(msi, exe, Path(folder), server)

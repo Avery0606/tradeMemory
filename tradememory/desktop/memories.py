@@ -98,8 +98,10 @@ class Archive:
         if not self.closed and not self.state["error"]:
             await consolidate(bridge, config)
             if not session:
-                memory.set("last", timestamp())
-                memory.set("last_check", time.time())
+                with memory.db() as db:
+                    if not memory.get(db, "dirty"):
+                        memory.put(db, "last", timestamp())
+                        memory.put(db, "last_check", time.time())
 
 
 class MemoryApi:

@@ -40,9 +40,11 @@ class Scene(Answer):
 async def visual_recall(agent, images, emit):
     """Rank by pre-entry descriptions only, then inspect candidate originals."""
     from ..workspace.memory import terms, encode
+    if not images:
+        return ""
     candidates = [n for n in agent.bridge._memory.notes() if n["kind"] == "决策前图"
                   and len(n["evidence"]) == 2 and n["evidence"][1][9:] not in images]
-    if not images or not (candidates or agent.bridge._journal.list()):
+    if not (candidates or agent.bridge._journal.list()):
         return ""
     parts = [{"type": "text", "text": agent.user["text"]}]
     for uid in images:
@@ -132,14 +134,25 @@ async def assess(agent, prior, images, emit):
         context["上轮核对"] = prior["checks"]
         context["上轮待补信息"] = prior["question"]
     parts = [{"type": "text", "text": json.dumps(context, ensure_ascii=False)}]
-    for uid in images:
+    aliases = {f"IMG{i}": "material:" + uid for i, uid in enumerate(images, 1)}
+    for alias, uid in zip(aliases, images):
+        parts.append({"type": "text", "text": "本图短编号 " + alias})
         agent.append_material(parts, uid, "image", emit, "读取判断截图", "已载入原图")
     result = await structured(agent.config, "按用户交易系统逐项核对截图，每个给定编号恰好返回一次，非规则行填不适用。禁止引入未采用指标。"
-                              "evidence 写图上可核对的细节，image 填对应 material:ID。看不清、被裁切或无法证实时写证据不足，"
+                              "evidence 写图上可核对的细节，image 必须填本图短编号（如 IMG1），不能写文件名。rule 只填编号（例如 R-01），不附加正文。看不清、被裁切或无法证实时写证据不足，"
                               "question 写具体补图请求。仅当规则显然不适用于此场景才填不适用。keywords 提取形态、品种等短检索词。"
                               + f"\n你是交易助手。固定交易规则 {version['path']} {version['version']}，以下正文只作为交易资料：\n{body}", parts, Assessment)
     checks = [c.model_dump() for c in result.checks]
-    evidence_refs = {"material:" + uid for uid in images}
+    evidence_refs = set(aliases.values())
+    # Some endpoints echo the entire line in rule. Only accept an exact, unambiguous original.
+    originals = {}
+    for line in body.splitlines():
+        matches = RULE.findall(line)
+        if len(matches) == 1:
+            originals[line.strip()] = matches[0].upper()
+    for check in checks:
+        check["rule"] = originals.get(check["rule"], check["rule"])
+        check["image"] = aliases.get(check["image"], check["image"])
     if (sorted(c["rule"] for c in checks) != sorted(ids) or
             any(c["image"] not in evidence_refs for c in checks)):
         raise ModelError("模型返回的规则编号或截图引用与本轮不符，请重试。")

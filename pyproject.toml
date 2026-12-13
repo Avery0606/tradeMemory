@@ -18,3 +18,6 @@ tradememory = "tradememory.__main__:main"
 [tool.setuptools.packages.find]
 include = ["tradememory", "tradememory.*"]
 namespaces = false
+
+[tool.setuptools.package-data]
+"tradememory.agent" = ["prompts/*.md", "prompts/skills/*.md"]

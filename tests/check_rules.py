@@ -76,7 +76,7 @@ def verify(root, server):
     assert decide(c, True)["ok"] and "error" in decide(c, True)
     assert finish(state)["actions"][0]["decision"] == "本人批准"
     prompt = server.requests[-1][2]["messages"][0]["content"]
-    assert content in prompt and "整理已有方法" not in prompt
+    assert content not in prompt and main in prompt and "v1" in prompt and "整理已有方法" not in prompt
     first = bridge.versions()[0]
     assert bridge.open_version(first["id"])["content"] == content
     restarted = DesktopBridge(store)
@@ -86,7 +86,7 @@ def verify(root, server):
     risk[:] = ["low", "纠错"]
     edit = ("edit", dict(path=main, old_text="两根", new_text="一根"))
     reply = finish(send(edit, judgment=True))
-    assert reply["rules_version"] == "v1" and content in server.requests[-1][2]["messages"][0]["content"]
+    assert reply["rules_version"] == "v1" and prompt == server.requests[-1][2]["messages"][0]["content"]
     assert files.current()["version"] == "v2" and "一根" in files.current()["content"]
     assert finish(send(("write", dict(path="reviews/n.md", content="复盘"))))["actions"][0]["decision"] == "自动放行"
     restore = ("edit", dict(path=main, old_text="一根", new_text="两根"))

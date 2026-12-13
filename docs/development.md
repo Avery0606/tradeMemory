@@ -34,7 +34,7 @@ Python 启动桌面程序，WebView2 加载本地 Vue 构建产物。界面通�
 .\.venv\Scripts\python.exe -m pip install -e ".[test]"
 npm --prefix web run build
 if ($LASTEXITCODE) { throw "前端构建失败" }
-foreach ($name in 'layout','location','desktop','conversations','materials','model_protocol','rules','approval_desktop','judgments','close_reviews','journal','memory','memory_desktop','observability','remaining') {
+foreach ($name in 'layout','location','desktop','conversations','materials','model_protocol','rules','approval_desktop','judgments','close_reviews','journal','agent_context','memory','memory_desktop','observability','remaining') {
     .\.venv\Scripts\python.exe "tests/check_$name.py"
     if ($LASTEXITCODE) { throw "验收失败 $name" }
 }
@@ -49,13 +49,16 @@ foreach ($name in 'layout','location','desktop','conversations','materials','mod
 | `rules`、`approval_desktop` | 审批模式、权限、版本冲突和中断恢复 |
 | `judgments`、`close_reviews`、`journal` | 截图核对、补图、历史引用、规则变更、交易查询与统计 |
 | `memory`、`memory_desktop` | 临时记忆库、跨会话、归档重试、视觉复核、100 笔交易召回、策略发布与恢复、桌面展示 |
+| `agent_context` | 固定指令、旧库迁移、归档分批、按需工具和运行记录 |
 | `remaining` | 删除预览、引用保留、撤销审批、上下文压缩与恢复 |
 
 仅检查目录初始化时运行 `.\.venv\Scripts\python.exe -m tradememory --check --data-dir build/check-workspace`。
 
 ### 真实端点联调
 
-`tests/check_live_model.py` 和 `tests/check_live_rules.py` 使用默认工作区配置的模型。`tests/check_judgments.py` 和 `tests/check_close_reviews.py` 加 `--live` 也会发送合成消息或图片到真实端点，可能产生费用。
+[真实模型评测集](agent-evaluation.md)包含 27 项，按调用计费，须先获得明确授权。
+
+`tests/check_live_model.py` 和 `tests/check_live_rules.py` 读取当前工作区的模型配置，运行时使用临时工作区。`tests/check_judgments.py` 和 `tests/check_close_reviews.py` 加 `--live` 也会发送合成消息或图片到真实端点，可能产生费用。
 
 ## 构建和验收 Windows 安装包
 
@@ -70,3 +73,5 @@ foreach ($name in 'layout','location','desktop','conversations','materials','mod
 ```
 
 验收脚本从 MSI 提取程序，在临时工作区通过真实窗口验证首次和再次使用。加 `--install` 会在本机尚未安装同一产品时，临时执行当前用户安装，验证开始菜单入口并卸载。桌面进程仅保留 Windows 系统目录的 PATH。模型协议由本机受控端点提供。
+
+本机已经安装同名产品时，可对测试副本执行 `--install-isolated`。该模式为副本分配独立的产品、升级与组件标识、注册表位置和快捷方式，校验 EXE 哈希、首次启动、重启及卸载。它不覆盖旧版升级路径。

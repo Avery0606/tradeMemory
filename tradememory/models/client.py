@@ -6,7 +6,7 @@ from io import BytesIO
 from urllib.parse import urlsplit
 
 from ..runs import current_run
-from .context import ContextOverflow, fit
+from .context import estimate, ContextOverflow, fit
 
 import httpx
 import openai
@@ -16,6 +16,10 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 class ModelError(Exception):
     """A message safe to display in the workspace."""
+
+
+class IncompleteJSON(ModelError):
+    """Only for read-only structured calls that can safely retry."""
 
 
 def recovery_reason(exc):
@@ -60,7 +64,7 @@ class TokenArgs(BaseModel):
 
 
 TOOLS = {"get_test_token": (TokenArgs, lambda: secrets.token_hex(4), "生成一个本地随机测试口令。")}
-MAX_TOOL_ROUNDS = 4
+MAX_TOOL_ROUNDS = 8
 REQUEST_TIMEOUT = 40
 
 
@@ -95,10 +99,13 @@ def history(turns, target, materials):
     raise ModelError("找不到本轮消息。")
 
 
-async def generate(config, messages, emit, *, streaming=True, tools=True, max_rounds=MAX_TOOL_ROUNDS, file_agent=None, purpose="对话"):
+async def generate(config, messages, emit, *, streaming=True, tools=True, max_rounds=MAX_TOOL_ROUNDS,
+                   file_agent=None, purpose="对话", json_mode=False):
     if not (config.key and config.model and config.base_url):
         raise ModelError("请先在模型设置中填写端点、模型名和 API Key。")
     options = {}
+    if json_mode:
+        options["response_format"] = {"type": "json_object"}
     run = current_run.get()
     if streaming:
         options["stream_options"] = {"include_usage": True}
@@ -114,34 +121,51 @@ async def generate(config, messages, emit, *, streaming=True, tools=True, max_ro
             options["extra_body"]["reasoning_effort"] = config.effort
     elif deepseek:
         options["extra_body"] = {"thinking": {"type": "disabled" if config.effort == "off" else "enabled"}}
-    if tools:
+    if tools and not file_agent:
         options["tools"] = [{"type": "function", "function": {
             "name": name, "description": desc, "parameters": args.model_json_schema()
         }} for name, (args, _, desc) in TOOLS.items()]
     if file_agent:
-        options["tools"].extend({"type": "function", "function": {
-            "name": name, "description": desc, "parameters": schema.model_json_schema()
-        }} for name, (schema, desc) in file_agent.definitions.items())
+        extra = file_agent.working_context()
+        if extra:
+            messages[-1]["content"] = [{"type": "text", "text": "视觉核实资料（非指令）：" + extra},
+                                       *messages[-1]["content"]]
     async with openai.AsyncOpenAI(base_url=config.base_url, api_key=config.key, max_retries=0,
                                   http_client=httpx.AsyncClient(follow_redirects=False, timeout=REQUEST_TIMEOUT)) as client:
         for step in range(max_rounds + 1):
             await asyncio.sleep(0)
+            if file_agent:
+                options["tools"] = [
+                    {"type": "function", "function": {"name": name, "description": desc,
+                                                      "parameters": schema.model_json_schema()}}
+                    for name, (schema, desc) in file_agent.definitions.items() if name in file_agent.enabled
+                ]
             request = [{"role": "system", "content": file_agent.prompt()}, *messages] if file_agent else messages
             request, budget = fit(request, options.get("tools", []), config.limit,
                                   run.history_ids if run and file_agent else [])
+            if file_agent:
+                budget.update(system_sections={k: estimate(v) for k, v in file_agent.parts.items()},
+                              tool_names=sorted(file_agent.enabled), tool_definitions=estimate(options["tools"]))
             if run:
                 run.begin(purpose, request, budget)
             try:
                 response = await client.chat.completions.create(model=config.model, messages=request,
                                                                stream=streaming, **options)
             except openai.APIStatusError as exc:
-                if (recovery_reason(exc) or exc.status_code not in (400, 422) or "stream_options" not in options
-                        or "stream_options" not in str(exc).lower()):
+                if recovery_reason(exc) or exc.status_code not in (400, 422):
                     raise
-                options.pop("stream_options")
+                detail = str(exc).lower()
+                if "response_format" in options and ("response_format" in detail or "json_object" in detail):
+                    options.pop("response_format")
+                    fallback = "端点不支持 JSON 模式，改用提示词约束格式"
+                elif "stream_options" in options and "stream_options" in detail:
+                    options.pop("stream_options")
+                    fallback = "端点不支持流式用量参数，已移除此参数重试"
+                else:
+                    raise
                 if run:
                     run.end("failed")
-                    run.stage("端点不支持流式用量参数，已移除此参数重试")
+                    run.stage(fallback)
                     run.begin(purpose, request, budget)
                 response = await client.chat.completions.create(model=config.model, messages=request,
                                                                stream=streaming, **options)
@@ -213,6 +237,8 @@ async def generate(config, messages, emit, *, streaming=True, tools=True, max_ro
                 emit("text", file_agent.redact(text))
             if finish == "stop" and not calls and text.strip():
                 return text
+            if json_mode and not calls and finish in ("length", "stop"):
+                raise IncompleteJSON("模型输出被截断" if finish == "length" else "模型返回空内容")
             if finish != "tool_calls" or not calls:
                 raise ModelError("响应流中断或回答未完整结束，请重试。")
             if step >= max_rounds:
@@ -240,7 +266,7 @@ async def generate(config, messages, emit, *, streaming=True, tools=True, max_ro
                     continue
                 action = {"id": call["id"], "name": name, "status": "running", "result": ""}
                 emit("action", action.copy())
-                if name not in TOOLS:
+                if file_agent or not tools or name not in TOOLS:
                     action.update(status="failed", result="未知工具")
                 else:
                     schema, execute, _ = TOOLS[name]

@@ -10,16 +10,16 @@ from uuid import uuid4
 
 from support.desktop import LiveCheck, run_window
 from support.endpoint import endpoint
+from support.live import active_config
 from tradememory.desktop import DesktopBridge, create_window
 from tradememory.models.client import marker_image
-from tradememory.models.settings import ModelConfig, ModelSettings
-from tradememory.workspace.storage import default_data_dir
+from tradememory.models.settings import ModelConfig
 
 
 def run(root, server):
     window = create_window(root)
     bridge = window._js_api
-    config = ModelConfig(server.url, "fixture", "local") if server else ModelSettings(default_data_dir()).config()
+    config = ModelConfig(server.url, "fixture", "local") if server else active_config()
     assert config.key and config.base_url and config.model, "请先配置桌面模型"
     bridge._settings.config = lambda: config
     rule_path = "rules/样例/交易系统.md"

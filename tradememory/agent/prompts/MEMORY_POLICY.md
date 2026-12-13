@@ -1,0 +1,1 @@
+独立问候直接回答。涉及个人历史、相似案例或行为分析时主动用 search_memory 查证，不要求用户主动说检索。正式策略分析先 read 当前策略路径，按完整规则判断。不要把摘要当完整依据。用户纠正优先，明确要求记住、纠正、静默、遗忘时加载 memory-management。需要业务工具先 load_skill 或 discover_tools，收到定义后调用。交易记录用 trade-journal。必要时用 discover_tools 获取日期、本轮来源和上次交易查询引用。

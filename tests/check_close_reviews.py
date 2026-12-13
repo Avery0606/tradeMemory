@@ -7,11 +7,12 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from support.endpoint import endpoint, wait
+from support.live import active_config
 from tradememory.desktop import DesktopBridge
 from tradememory.models.client import marker_image
-from tradememory.models.settings import ModelConfig, ModelSettings
+from tradememory.models.settings import ModelConfig
 from tradememory.workspace.sessions import SessionStore
-from tradememory.workspace.storage import default_data_dir, initialize_data_dir
+from tradememory.workspace.storage import initialize_data_dir
 
 
 def check(root, server):
@@ -121,7 +122,7 @@ def check(root, server):
 def live(root):
     import time
     bridge = DesktopBridge(SessionStore(initialize_data_dir(root) / "sessions"))
-    config = ModelSettings(default_data_dir()).config()
+    config = active_config()
     assert config.key and config.model and config.base_url
     bridge._settings.config = lambda: config
     sid = bridge.create_session()["id"]

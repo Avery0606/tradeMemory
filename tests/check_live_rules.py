@@ -8,14 +8,14 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from support.desktop import LiveCheck, run_window
+from support.live import active_config
 from tradememory.desktop import create_window
 from tradememory.models.client import marker_image
 from tradememory.models.settings import ModelSettings
-from tradememory.workspace.storage import default_data_dir
 
 
 def run(root, phase):
-    config = ModelSettings(default_data_dir()).config()
+    config = active_config()
     assert config.base_url and config.key and config.model, "请先保存桌面模型配置"
     main = root / "rules/样例/交易系统.md"
     marker = (root / "marker.txt").read_text()
@@ -81,8 +81,8 @@ def run(root, phase):
             else:
                 t.click(".new-chat")
                 t.wait("!lastReply()")
-                reply = chat("当前系统的案例代号是什么？仅回答代号。", [])
-                assert marker in reply["text"] and not reply["actions"]
+                reply = chat("当前系统的案例代号是什么？仅回答代号。", [("read", True)])
+                assert marker in reply["text"] and any(a["name"] == "read" and a["status"] == "complete" for a in reply["actions"])
             print("Live desktop passed:", phase, flush=True)
 
         run_window(window, verify)

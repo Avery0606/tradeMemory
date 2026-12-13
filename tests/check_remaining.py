@@ -76,13 +76,13 @@ def check(root, server):
     def paired(payload):
         if payload["messages"][-1]["role"] == "tool":
             return complete()
-        return 200, [frame(calls=[tool(0, "get_test_token", "{}", "pair")], end="tool_calls")]
+        return 200, [frame(calls=[tool(0, "search_memory", "{}", "pair")], end="tool_calls")]
     server.respond = paired
     reply = send(b, "当前输入", [image["id"]])
     assert reply["status"] == "complete", reply.get("error")
     assert reply["context"]["prompt"] == 400 and reply["context"]["tools"] > 0
     request = server.requests[-1][2]["messages"]
-    assert rules in request[0]["content"] and "历史对话摘录" in request[1]["content"]
+    assert rules not in request[0]["content"] and "历史对话摘录" in request[1]["content"]
     assert request[-2]["tool_calls"][0]["id"] == request[-1]["tool_call_id"]
     assert request[-3]["content"][-1]["type"] == "image_url"
     run, = restart.run_records(b, reply["turn"])

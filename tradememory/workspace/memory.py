@@ -30,6 +30,7 @@ class Memory:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.db() as db:
             db.executescript("""
+                BEGIN IMMEDIATE;
                 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS progress(owner TEXT PRIMARY KEY, revision TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS chunks(source TEXT PRIMARY KEY, owner TEXT, revision TEXT NOT NULL);
@@ -39,6 +40,11 @@ class Memory:
                 CREATE INDEX IF NOT EXISTS notes_source ON notes(source);
                 CREATE TABLE IF NOT EXISTS suppressed(hash TEXT PRIMARY KEY);
             """)
+
+            columns = {row[1] for row in db.execute("PRAGMA table_info(notes)")}
+            if "scope" not in columns:
+                db.execute("ALTER TABLE notes ADD COLUMN scope TEXT NOT NULL DEFAULT 'normal'")
+            db.execute("CREATE INDEX IF NOT EXISTS notes_scope ON notes(scope,muted,updated)")
 
     @contextmanager
     def db(self):
@@ -102,13 +108,15 @@ class Memory:
         with self.db() as db:
             return [ref for ref in refs if self.get(db, "corrected:" + ref)]
 
-    def insert(self, db, source, kind, body, evidence, manual=False, uid=None, muted=False):
+    def insert(self, db, source, kind, body, evidence, manual=False, uid=None, muted=False, scope="normal"):
         body = body.strip()
+        if not body:
+            return
         if not manual and db.execute("SELECT 1 FROM suppressed WHERE hash=?", (fingerprint(body),)).fetchone():
             return
-        db.execute("""INSERT OR REPLACE INTO notes(id,source,kind,body,evidence,manual,muted,updated)
-                      VALUES (?,?,?,?,?,?,?,?)""",
-                   (uid or str(uuid4()), source, kind, body, encode(evidence), manual, muted, timestamp()))
+        db.execute("""INSERT OR REPLACE INTO notes(id,source,kind,body,evidence,manual,muted,updated,scope)
+                      VALUES (?,?,?,?,?,?,?,?,?)""",
+                   (uid or str(uuid4()), source, kind, body, encode(evidence), manual, muted, timestamp(), scope))
 
     def commit(self, owner, revision, chunks, results, obsolete, epoch):
         with self.db() as db:
@@ -120,7 +128,8 @@ class Memory:
                 if db.execute("SELECT 1 FROM notes WHERE source=? AND manual=1", (source,)).fetchone():
                     continue
                 for item in results.get(source, []):
-                    self.insert(db, source, item["kind"], item["body"], item["evidence"])
+                    self.insert(db, source, item["kind"], item["body"], item["evidence"],
+                                scope=item.get("scope", "normal"))
             if chunks:
                 self.dirty(db)
             db.execute("INSERT OR REPLACE INTO progress VALUES (?,?)", (owner, revision))
@@ -135,6 +144,25 @@ class Memory:
                 self.insert(db, "derived", "经验", item["body"], item["evidence"], uid=uid)
             self.put(db, "proposal", proposal)
             self.put(db, "dirty", False)
+            self.put(db, "epoch", str(uuid4()))
+
+    def snapshot(self):
+        """One consistent, bounded view. No evidence IDs or derived guesses in the prompt."""
+        with self.db() as db:
+            rows = db.execute("""
+                SELECT body, scope FROM notes
+                WHERE muted=0 AND kind='偏好' AND length(body)<=160
+                  AND (manual=1 OR scope='profile')
+                ORDER BY (scope='pinned') DESC, manual DESC, updated DESC, id LIMIT 32
+            """)
+            profile, core, seen = [], [], set()
+            for body, scope in rows:
+                if body not in seen:
+                    (profile if scope == "profile" else core).append(body)
+                    seen.add(body)
+            topics = [r[0] for r in db.execute(
+                "SELECT DISTINCT kind FROM notes WHERE muted=0 ORDER BY kind")]
+            return profile, core, topics
 
     def notes(self, include_muted=False):
         with self.db() as db:
@@ -142,18 +170,20 @@ class Memory:
                               (include_muted,)).fetchall()
         return [dict(dict(row), evidence=json.loads(row["evidence"])) for row in rows]
 
-    def search(self, query, limit=12, include_muted=False):
+    def search(self, query, limit=12, include_muted=False, category="全部"):
         keys = terms(query)
         ranked = []
         seen = set()
         for row in self.notes(include_muted):
+            if category != "全部" and row["kind"] != category:
+                continue
             if row["kind"] == "事后图" and not include_muted:
                 continue
             if row["body"] in seen:
                 continue
             seen.add(row["body"])
             overlap = len(keys & terms(row["body"]))
-            if keys and not overlap and row["kind"] != "偏好":
+            if keys and not overlap:
                 continue
             ranked.append((overlap + 3 * row["manual"] + 2 * (row["kind"] == "偏好"), row))
         return [row for _, row in sorted(ranked, key=lambda pair: -pair[0])[:limit]]
@@ -176,10 +206,14 @@ class Memory:
             self.dirty(db)
             if op in ("mute", "unmute"):
                 self.insert(db, source, row["kind"], row["body"], json.loads(row["evidence"]),
-                            True, uid, op == "mute")
+                            True, uid, op == "mute", row["scope"])
             elif op != "forget":
                 if not args["body"].strip():
                     raise FileError("请提供需要记住的内容。")
-                self.insert(db, source, args["kind"], args["body"], [source], True,
-                            uid if op == "correct" else None)
+                scope = args.get("scope") or (row["scope"] if op == "correct" else "normal")
+                kind = args.get("kind") or (row["kind"] if op == "correct" else "偏好")
+                if scope != "normal" and kind != "偏好":
+                    raise FileError("仅确认过的偏好可加入常驻档案。")
+                self.insert(db, source, kind, args["body"], [source], True,
+                            uid if op == "correct" else None, scope=scope)
             self.put(db, "manual:" + source, True)

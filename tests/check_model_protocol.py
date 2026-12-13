@@ -17,7 +17,7 @@ from PIL import Image
 
 from support.endpoint import endpoint, frame, tool, wait
 from tradememory.desktop import DesktopBridge, create_window
-from tradememory.models.client import TOOLS, TokenArgs
+from tradememory.agent import recall
 from tradememory.models.settings import ModelSettings
 from tradememory.workspace.sessions import SessionStore
 from tradememory.workspace.storage import initialize_data_dir
@@ -119,25 +119,25 @@ def check(root, server, other):
         def tool_reply(p):
             calls = sum(m["role"] == "tool" for m in p["messages"])
             if not calls:
-                return 200, [frame(calls=[tool(0,"get_test_token","{","one"),tool(1,"unknown","{}","two")]),
+                return 200, [frame(calls=[tool(0,"search_memory","{","one"),tool(1,"unknown","{}","two")]),
                              frame(calls=[tool(0,"","}","")], end="tool_calls")]
             if calls == 2:
                 assert [m["tool_call_id"] for m in p["messages"][-2:]] == ["one","two"]
                 assert p["messages"][-3]["tool_calls"][0]["function"]["arguments"] == "{}"
-                return 200, [frame(calls=[tool(0,"get_test_token",'{"bad":1}',"three")],end="tool_calls")]
+                return 200, [frame(calls=[tool(0,"search_memory",'{"bad":1}',"three")],end="tool_calls")]
             return 200, [frame("1"),frame("2"),frame("3",end="stop")]
         server.respond = tool_reply
         reply = send(a, "tool check")
         assert reply["text"] == "123" and [x["status"] for x in reply["actions"]] == ["complete","failed","failed"]
-        server.respond = lambda p: (200, [frame(calls=[tool(0,"get_test_token","{}",str(len(server.requests)))],end="tool_calls")])
+        server.respond = lambda p: (200, [frame(calls=[tool(0,"search_memory","{}",str(len(server.requests)))],end="tool_calls")])
         assert "上限" in send(a, "loop")["error"]
 
         started, release = Event(), Event()
-        def slow():
+        def slow(agent, args):
             started.set()
             release.wait(5)
             return "late"
-        with patch.dict(TOOLS, {"get_test_token": (TokenArgs, slow, "test")}):
+        with patch.object(recall, "search", slow):
             sent = bridge.send(a, "stop tool", False)
             assert started.wait(5)
             count = len(server.requests)

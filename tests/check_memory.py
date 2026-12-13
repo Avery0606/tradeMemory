@@ -65,7 +65,7 @@ def check(root, server):
             assert len([p for p in content if p["type"] == "image_url"]) == 2
             body = dict(similar="均为箱体", different="周期未确认")
         elif "逐项核对截图" in prompt:
-            body = dict(checks=[dict(rule="L2",status="命中",evidence="确认",image=content[1]["text"])],
+            body = dict(checks=[dict(rule="L2",status="命中",evidence="确认",image="IMG1")],
                         keywords=["箱体"],question="")
         else:
             assert "风险审核" in prompt
@@ -213,6 +213,13 @@ def check(root, server):
     assert data["matched"] == 100 and data["statistics"][0]["wins"] == 10
     assert {r["pnl"] for r in data["trades"]} == {1, -1}
     sid = bridge.create_session()["id"]
+    for message in ("hi", "Hi 👋!", "你好！", "谢谢", "👍", "天气如何"):
+        assert not send(sid, message).get("memory_refs")
+        assert "相关资料（关键词匹配" not in server.requests[-1][2]["messages"][0]["content"]
+    before = server.requests[-1][2]["messages"][0]["content"]
+    assert send(sid, "你好，开仓前需要等待确认吗？",
+                ("search_memory", dict(query="开仓前等待确认"))).get("memory_refs")
+    assert before == server.requests[-1][2]["messages"][0]["content"]
     result_chat = send(sid, "这张图跟以往有什么相似处", images=[now])
     assert any(key.startswith("trade:") for key in result_chat["memory_refs"])
     assert "MA90" not in str(server.requests[-1][2]["messages"])
@@ -222,6 +229,58 @@ def check(root, server):
     print("100-trade retrieval with counterexamples and four presentation tools passed")
 
 
+def archive_failures(root, server):
+    bridge = DesktopBridge(SessionStore(initialize_data_dir(root) / "sessions"))
+    bridge._settings.config = lambda: ModelConfig(server.url, "fixture", "loopback-only")
+    session = bridge.create_session()["id"]
+    stages = []
+
+    def respond(payload):
+        if payload.get("stream"):
+            return 200, [frame("ok", end="stop")]
+        if payload.get("response_format"):
+            return 400, {"error": {"message": "response_format is unsupported"}}
+        system = payload["messages"][0]["content"]
+        phase = "extract" if "整理交易记忆" in system else "merge"
+        stages.append(phase)
+        attempt = stages.count(phase)
+        finish = "stop"
+        if attempt <= 2:
+            if phase == "extract":
+                body = {"findings":[{"kind":"观察","source":"private","body":"private"}, {"private":"private"}]}
+            else:
+                body = {"observations":[]}
+                finish = "length"
+        elif phase == "extract":
+            key = json.loads(payload["messages"][-1]["content"][0]["text"])["source"]
+            body = {"findings":[{"kind":"偏好","body":"仅看走势","source":key,"image":None}]}
+        else:
+            body = {"observations":[], "strategy":None, "reason":None, "sources":None}
+        return 200, {"choices":[{"message":{"role":"assistant","content":json.dumps(body)},"finish_reason":finish}]}
+
+    server.respond = respond
+    key = bridge.send(session, "仅看走势", False)["user"]["turn"]
+    wait(lambda: bridge.reply_state(session, key)["status"] == "complete")
+
+    def archive():
+        bridge.archive_memory()
+        wait(lambda: not bridge.memory_status()["running"])
+        return bridge.memory_status()
+
+    failed = archive()
+    assert failed["pending"] == 1 and not failed["last"] and not bridge._memory.notes()
+    assert "提取记忆失败" in failed["error"] and "private" not in failed["error"]
+    assert stages == ["extract", "extract"]
+    partial = archive()
+    assert partial["pending"] == 0 and not partial["last"] and partial["dirty"]
+    assert "整合记忆失败" in partial["error"] and "截断" in partial["error"]
+    done = archive()
+    assert done["last"] and not done["dirty"] and not done["error"]
+    assert stages == ["extract"] * 3 + ["merge"] * 3 and len(bridge._memory.notes()) == 1
+    print("JSON fallback, bounded retry, atomic failure, redaction and resume passed")
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as folder, endpoint() as server:
         check(Path(folder), server)
+        archive_failures(Path(folder) / "retry", server)
