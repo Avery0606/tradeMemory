@@ -1,4 +1,5 @@
-import { computed, onUnmounted, reactive, ref } from 'vue'
+import { computed, onUnmounted, reactive, ref, watch } from 'vue'
+import {preferences,speakReply} from '../settings/agentState'
 import { api, desktop, onBridgeReady, type Summary, type Turn, type Material, type TradeRef, type Deletion } from '../bridge'
 
 export interface SessionView {
@@ -75,6 +76,9 @@ export function useConversations() {
           const changed=reply.actions.some(a=>a.name==='trade_journal'&&a.status==='complete'
             && !turn.reply.actions.some(old=>old.id===a.id&&old.status==='complete'))
           turn.reply = reply
+          if(reply.status==='complete'&&active.value===id&&!closed&&document.querySelector('.chat')?.getClientRects().length){
+            speakReply(reply.text)
+          }
           if(changed)journalRevision.value++
         }
       }
@@ -176,6 +180,10 @@ export function useConversations() {
     const state = views[id]
     if (running.value || !canSend(state)) return
     const { trade, draft: text, attachments } = state
+    if(preferences.value?.visual===false&&attachments.some(f=>f.kind==='image')){
+      state.importErrors=['请先在 Agent 中枢的感知输入中开启对话截图识别，或移除图片。']
+      return
+    }
     state.trade = undefined
     const fail = failNext.value
     clearDraft(state)
@@ -214,6 +222,7 @@ export function useConversations() {
   }
 
   onBridgeReady(initialize)
-  onUnmounted(() => { closed = true })
+  watch(active,()=>window.speechSynthesis?.cancel())
+  onUnmounted(() => { closed = true;window.speechSynthesis?.cancel() })
   return { journalRevision, editSession, removeSession, views, summaries, active, view, ready, error, failNext, running, choose, create, send, control, importFiles }
 }

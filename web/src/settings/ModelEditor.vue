@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { api, type Profile, type Profiles } from '../bridge'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { Check, KeyRound, LoaderCircle, Plus, Server, Trash2 } from 'lucide-vue-next'
 
 const props = defineProps<{ profiles: Profiles }>()
@@ -69,6 +69,9 @@ async function save(action: 'save' | 'delete') {
     notice.value = '更新失败，请检查桌面连接后重试。'
   } finally { pending.value = false }
 }
+watch(saved,item=>{
+  if(item&&!dirty.value&&!pending.value)reset(item.id)
+})
 defineExpose({ dirty, pending, reset })
 </script>
 

@@ -7,7 +7,10 @@ from playwright.sync_api import sync_playwright
 bundle = Path(__file__).resolve().parents[1] / 'web/dist/index.html'
 with TemporaryDirectory() as folder, sync_playwright() as driver:
     folder = os.getenv("TRADEMEMORY_SCREENSHOTS", folder)
-    browser = driver.chromium.launch(channel='msedge', args=['--allow-file-access-from-files'])
+    args = ['--allow-file-access-from-files']
+    if os.getenv('TRADEMEMORY_NO_WEBGL'):
+        args.append('--disable-webgl')
+    browser = driver.chromium.launch(channel='msedge', args=args)
     page = browser.new_page(reduced_motion='reduce')
     page.clock.set_fixed_time('2026-11-24T10:15:00+08:00')
     errors = []
@@ -16,7 +19,10 @@ with TemporaryDirectory() as folder, sync_playwright() as driver:
     const run={session:'a',title:session.title,created:session.updated,turn:'b',attempt:'c',status:'complete',
       model:'Test',profile:'a',total_ms:850,first_ms:300,usage:{total_tokens:120},requests:[],
       actions:[{id:'one',name:'read',status:'complete',result:'完成',offset_ms:320,duration_ms:50}]}
+    const values={visual:true,dictate:false,speak:false,style:'default',disabled_tools:[],disabled_skills:[],mcp:''}
     window.pywebview={api:{
+      agent_preferences:async patch=>({values:Object.assign(values,patch),skills:{review:'收盘复盘'},tools:{read:'读取文档'}}),
+      inspect_mcp:async()=>({tools:['fixture']}),
       is_maximized:async()=>false,
       window_action:async action=>{window.action=action},
       close_preference:async()=> 'ask',
@@ -81,7 +87,7 @@ with TemporaryDirectory() as folder, sync_playwright() as driver:
         page.keyboard.press('Escape')
         if width<800:
             page.locator('#nav-toggle').click()
-        page.locator('aside footer button').first.click()
+        page.get_by_role('button',name='可观测平台',exact=True).click()
         page.locator('.ob-metrics').wait_for()
         check(f'ob{width}')
         assert page.evaluate('document.querySelector(".ob-page").scrollWidth<=document.querySelector(".ob-page").clientWidth'), width
@@ -97,22 +103,59 @@ with TemporaryDirectory() as folder, sync_playwright() as driver:
         check(f'settings{width}')
         assert page.locator('.model-settings .tabs').evaluate('e=>e.scrollWidth<=e.clientWidth')
         page.locator('[data-tab=general]').click()
-        page.locator('#approval-mode:enabled').wait_for()
+        assert page.locator('.model-settings .tabs button').count()==2
+        assert not page.locator('.model-settings #approval-mode, .model-settings #model-name, .model-settings .library-open').count()
         check(f'general{width}')
         page.locator('.shortcuts summary').click()
         page.locator('.shortcuts kbd').first.wait_for()
         page.locator('.shortcuts summary').click()
-        page.locator('[data-tab=diagnostics]').click()
-        page.locator('#probe-submit').click()
-        assert page.locator('#probe-result').inner_text() == 'TradeMemory'
-        check(f'diagnostics{width}')
         page.locator('[data-tab=data]').click()
         page.get_by_role('button',name='选择文件夹').click()
         page.get_by_text('关闭所有窗口后重新启动',exact=False).wait_for()
         check(f'storage{width}')
         page.get_by_role('button',name='取消迁移').click()
         page.get_by_role('button',name='选择文件夹').wait_for()
-        page.locator('[data-tab=memory]').click()
+        page.keyboard.press('Escape')
+        page.locator('#agent-hub').click()
+        assert page.locator('[data-region]').count()==6
+        page.wait_for_function("""() => [...document.querySelectorAll('.agent-hub img, .agent-hub canvas')]
+          .some(e=>e instanceof HTMLImageElement ? e.naturalWidth>0 : getComputedStyle(e).visibility==='visible')""")
+        check(f'hub{width}')
+        if '--disable-webgl' in args:
+            assert page.locator('.lens img').is_visible()
+        box = page.locator('.cortex .model').bounding_box()
+        x,y = box['x']+box['width']/2,box['y']+box['height']/2
+        page.mouse.move(x,y)
+        page.mouse.down()
+        page.mouse.move(x+72,y)
+        page.mouse.up()
+        page.get_by_role('button',name='回到正面').click()
+        page.mouse.click(x+box['width']*1.44/6.5,y-box['height']*.06/6.5)
+        page.locator('.library-open').wait_for()
+        page.locator('.hub-back').click()
+        for area in ('input','output','skills','tools','model'):
+            page.locator(f'[data-region={area}]').click()
+            assert page.locator('.inspector').evaluate('e=>e.scrollWidth<=e.clientWidth')
+            if area=='tools':
+                page.locator('#approval-mode:enabled').wait_for()
+                page.get_by_label('MCP 地址').fill('http://127.0.0.1:8000/mcp')
+                page.get_by_text('查看工具',exact=True).click()
+                page.get_by_text('可用工具 · fixture').wait_for()
+                page.get_by_label('MCP 地址').fill('')
+            if area=='model':
+                check(f'model{width}')
+                page.locator('.inspector .thinking-trigger').click()
+                page.locator('.inspector [data-effort=off]').click()
+                page.locator('.inspector .thinking-trigger[aria-label*="关闭"]').wait_for()
+                break
+            page.locator('.inspector input[type=checkbox]').first.click()
+            page.locator('.hub-back').click()
+        page.locator('[data-tab=diagnostics]').click()
+        page.locator('#probe-submit').click()
+        assert page.locator('#probe-result').inner_text() == 'TradeMemory'
+        check(f'diagnostics{width}')
+        page.locator('.hub-back').click()
+        page.locator('[data-region=memory]').click()
         page.locator('.memory-options input').check()
         page.locator('.memory-options .primary').click()
         page.get_by_text('已归档 3 项').wait_for()
@@ -133,6 +176,7 @@ with TemporaryDirectory() as folder, sync_playwright() as driver:
         page.get_by_text('已保存',exact=True).wait_for()
         page.keyboard.press('Escape')
         page.keyboard.press('Escape')
+        page.locator('.hub-close').click()
         page.get_by_role('button',name='交易策略',exact=True).click()
         page.locator('.strategy ins').wait_for()
         check(f'strategy{width}')

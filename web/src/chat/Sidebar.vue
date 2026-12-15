@@ -98,6 +98,7 @@ defineExpose({search})
       </section>
     </nav>
     <footer>
+      <slot name="agent"/>
       <button class="nav-link" :aria-current="platform?'page':undefined" @click="emit('observe')"><Activity/>可观测平台</button>
       <slot/>
     </footer>

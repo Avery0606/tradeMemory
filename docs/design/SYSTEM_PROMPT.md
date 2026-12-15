@@ -29,7 +29,7 @@ Agent
     └── 记录请求、估算用量与服务商实际用量
 \`\`\`
 
-[指令资源](../../tradememory/agent/prompts)和[组装器](../../tradememory/agent/context.py)随程序打包。USER、MEMORY、STRATEGY_INDEX 是对 SQLite 和生效策略的只读投影。在「设置 → 记忆 → 记忆摘要」编辑 [Markdown 文档](../../tradememory/workspace/memory_documents.py)。正文引用 SQLite 中的活跃记忆并记录排版，未改动的段落保留原始来源。保存时核对文档版本。USER.md 对应个人档案，MEMORY.md 对应偏好，EXPERIENCE.md 对应可检索的经历和观察。这里链接的 MEMORY.md 是设计手册，不会发给模型。
+[指令资源](../../tradememory/agent/prompts)和[组装器](../../tradememory/agent/context.py)随程序打包。USER、MEMORY、STRATEGY_INDEX 是对 SQLite 和生效策略的只读投影。在「Agent 中枢 → 长期记忆 → 记忆摘要」编辑 [Markdown 文档](../../tradememory/workspace/memory_documents.py)。正文引用 SQLite 中的活跃记忆并记录排版，未改动的段落保留原始来源。保存时核对文档版本。USER.md 对应个人档案，MEMORY.md 对应偏好，EXPERIENCE.md 对应可检索的经历和观察。这里链接的 MEMORY.md 是设计手册，不会发给模型。
 
 在相同工作区状态下，普通对话的 system 与本轮文字、附件、会话 UUID 无关。每次模型请求重新投影最新数据，记忆编辑或策略切换在下次请求生效。已固定版本的判断沿用原版本。没有问候正则或前置分类模型。既有截图核对、相似复盘比较、收盘工作流仍有各自的触发条件和结构化请求。
 

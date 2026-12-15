@@ -12,6 +12,7 @@ Python 启动桌面程序，WebView2 加载本地 Vue 构建产物。界面通�
 | `web/src/bridge.ts` | 桌面接口、跨端类型和就绪事件 |
 | `web/src/strategy/` | 单一策略版本页和差异展示，见[记忆方案](design/MEMORY.md) |
 | `web/src/chat/`、`journal/`、`materials/`、`settings/`、`observability/` | 对话、复盘库、附件、设置、运行记录各自的组件与逻辑 |
+| `web/src/companion/`、`settings/AgentHub.vue` | 3D 脑区导航、兼容视角与中枢配置 |
 | `web/src/ui/`、`styles/` | 通用组件和全局样式。功能专用样式随组件存放 |
 | `tradememory/__main__.py`、`desktop/` | 命令行入口、窗口、桥接方法、会话和后台任务生命周期 |
 | `tradememory/agent/` | 工具调度、截图判断和收盘复盘 |
@@ -35,7 +36,7 @@ Python 启动桌面程序，WebView2 加载本地 Vue 构建产物。界面通�
 .\.venv\Scripts\python.exe -m pip install -e ".[test]"
 npm --prefix web run build
 if ($LASTEXITCODE) { throw "前端构建失败" }
-foreach ($name in 'layout','shell','location','desktop','conversations','materials','model_protocol','rules','approval_desktop','judgments','close_reviews','journal','agent_context','memory','memory_documents','memory_policy','memory_desktop','observability','remaining') {
+foreach ($name in 'layout','shell','location','desktop','conversations','materials','model_protocol','rules','approval_desktop','judgments','close_reviews','journal','agent_context','memory','memory_documents','memory_policy','memory_desktop','observability','remaining','hub','capabilities') {
     .\.venv\Scripts\python.exe "tests/check_$name.py"
     if ($LASTEXITCODE) { throw "验收失败 $name" }
 }
@@ -43,6 +44,7 @@ foreach ($name in 'layout','shell','location','desktop','conversations','materia
 
 | 检查 | 覆盖内容 |
 | --- | --- |
+| `hub`、`capabilities` | 桌面中枢、草稿、听写模拟、能力配置重启、技能与工具停用、MCP 本机审批 |
 | `memory_policy` | 空扫描跳过、档案核验、归档上限、历史检索、抽样和独立证据 |
 | `memory_documents` | 整篇 Markdown 保存、来源保留、并发冲突、AI 草稿隔离和重启 |
 | `shell` | 原生窗口、托盘、关闭偏好、记忆编辑、系统提示词和并发冲突 |
@@ -55,6 +57,8 @@ foreach ($name in 'layout','shell','location','desktop','conversations','materia
 | `memory`、`memory_desktop` | 临时记忆库、跨会话、归档重试、视觉复核、100 笔交易召回、策略发布与恢复、桌面展示 |
 | `agent_context` | 固定指令、旧库迁移、归档分批、按需工具和运行记录 |
 | `remaining` | 删除预览、引用保留、撤销审批、上下文压缩与恢复 |
+
+设置 `TRADEMEMORY_NO_WEBGL=1` 再运行 `tests/check_layout.py` 可检查禁用 WebGL 的兼容导航。
 
 仅检查目录初始化时运行 `.\.venv\Scripts\python.exe -m tradememory --check --data-dir build/check-workspace`。
 

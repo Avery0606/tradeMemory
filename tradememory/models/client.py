@@ -102,7 +102,7 @@ def history(turns, target, materials):
 async def generate(config, messages, emit, *, streaming=True, tools=True, max_rounds=MAX_TOOL_ROUNDS,
                    file_agent=None, purpose="对话", json_mode=False):
     if not (config.key and config.model and config.base_url):
-        raise ModelError("请先在模型设置中填写端点、模型名和 API Key。")
+        raise ModelError("请先在 Agent 中枢的模型与思考中填写端点、模型名和 API Key。")
     options = {}
     if json_mode:
         options["response_format"] = {"type": "json_object"}
@@ -137,7 +137,7 @@ async def generate(config, messages, emit, *, streaming=True, tools=True, max_ro
             if file_agent:
                 options["tools"] = [
                     {"type": "function", "function": {"name": name, "description": desc,
-                                                      "parameters": schema.model_json_schema()}}
+                                                      "parameters": file_agent.tool_schema(name, schema)}}
                     for name, (schema, desc) in file_agent.definitions.items() if name in file_agent.enabled
                 ]
             request = [{"role": "system", "content": file_agent.prompt()}, *messages] if file_agent else messages

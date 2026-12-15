@@ -31,7 +31,11 @@ def verify(window: webview.Window) -> None:
     wait_for(visible("#navigation"))
     wait_for("!document.querySelector('#inspector')")
 
-    window.evaluate_js("document.querySelector('#diagnostics').open = true")
+    click("#agent-hub")
+    wait_for(visible("[data-region=model]"))
+    click("[data-region=model]")
+    click("[data-tab=diagnostics]")
+    wait_for(visible("#probe-input"))
     for value in ("TradeMemory-001", "第二次回传 42"):
         window.evaluate_js(f"""
             const input = document.querySelector('#probe-input');
@@ -41,6 +45,7 @@ def verify(window: webview.Window) -> None:
         click("#probe-submit")
         wait_for(f"document.querySelector('#probe-result')?.textContent === {json.dumps(value)}")
 
+    click(".hub-close")
     window.evaluate_js("""
         const paragraph = document.createElement('p');
         paragraph.textContent = '交易复盘记录。'.repeat(8000);

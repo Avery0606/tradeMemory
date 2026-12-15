@@ -21,16 +21,17 @@ class ModelCheck(LiveCheck):
         assert expected in self.js("lastReply().querySelector('.reply-text').textContent")
 
     def settings(self):
-        self.click("#model-settings")
-        self.wait("document.querySelector('.model-settings').open")
+        self.click("#agent-hub")
+        self.wait("document.querySelector('.agent-hub').open")
+        self.click("[data-region=model]")
 
     def close_settings(self):
-        self.click(".model-settings header button")
+        self.click(".hub-close")
 
     def first(self, marker):
         self.settings()
-        self.click(".model-settings form button")
-        self.wait("document.querySelector('.model-settings [role=status]').textContent === '已保存'")
+        self.click(".agent-hub form button")
+        self.wait("document.querySelector('.agent-hub [role=status]').textContent === '已保存'")
         self.click("[data-tab=diagnostics]")
         for kind in ("text", "image", "tools"):
             self.click(f'[data-probe="{kind}"]')
@@ -65,8 +66,8 @@ class ModelCheck(LiveCheck):
             input.value='invalid-live-probe';
             input.dispatchEvent(new Event('input',{bubbles:true}));
         """)
-        self.click(".model-settings form button")
-        self.wait("document.querySelector('.model-settings [role=status]').textContent === '已保存'")
+        self.click(".agent-hub form button")
+        self.wait("document.querySelector('.agent-hub [role=status]').textContent === '已保存'")
         self.click("[data-tab=diagnostics]")
         self.click('[data-probe="text"]')
         self.wait("document.querySelector('[data-result=text]').textContent.includes('401')")

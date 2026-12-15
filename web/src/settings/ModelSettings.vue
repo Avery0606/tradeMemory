@@ -1,40 +1,35 @@
 <script setup lang="ts">
 import { play } from '../ui/motion'
-import { api, desktop, type CloseChoice, type Profiles, type StorageLocation } from '../bridge'
-import { computed, nextTick, ref } from 'vue'
-import { Folder, Brain, Activity, Check, HardDrive, Server, Settings, SlidersHorizontal, X } from 'lucide-vue-next'
+import { api, desktop, type CloseChoice, type StorageLocation } from '../bridge'
+import { ref } from 'vue'
+import { Folder, Check, HardDrive, Settings, SlidersHorizontal, X } from 'lucide-vue-next'
 import IconButton from '../ui/IconButton.vue'
-import MemoryLibrary from './MemoryLibrary.vue'
-import MemorySettings from './MemorySettings.vue'
-import BridgeProbe from './BridgeProbe.vue'
-import ModelEditor from './ModelEditor.vue'
 import { usePreferences } from './usePreferences'
 
-const props = defineProps<{ profiles: Profiles }>()
-const emit = defineEmits<{ documents:[]; changed: [profiles: Profiles] }>()
+const emit=defineEmits<{documents:[]}>()
+function open(){
+  select('general')
+  if(!dialog.value?.open)dialog.value?.showModal()
+}
+function close(){dialog.value?.close()}
 const tabs = [
-  { id: 'models', title: '模型与服务商', short: '模型', icon: Server },
   { id: 'general', title: '通用', icon: SlidersHorizontal },
-  { id: 'memory', title: '记忆', icon: Brain },
   { id: 'data', title: '本地数据', icon: HardDrive },
-  { id: 'diagnostics', title: '连接诊断', icon: Activity },
 ] as const
 const palettes = [{ id: 'warm', label: '暖灰' }, { id: 'neutral', label: '清白' }] as const
 const sizes = [15, 16, 18] as const
 type Tab = typeof tabs[number]['id']
-const tab = ref<Tab>('models')
+const tab = ref<Tab>('general')
 const dialog = ref<HTMLDialogElement>()
 const body = ref<HTMLElement>()
-const editor = ref<InstanceType<typeof ModelEditor>>()
-const confirmDialog = ref<HTMLDialogElement>()
-const confirmation = ref<{ title: string; detail: string; action: string; accept: () => void }>()
-const active = computed(() => props.profiles.profiles.find(p => p.id === props.profiles.active))
 const { preferences, volatile } = usePreferences()
 
 const closeChoice=ref<CloseChoice>('ask')
+const canChooseClose=ref(false)
 const closeError=ref('')
 async function preference(event?:Event){
   if(!desktop()?.close_preference)return
+  canChooseClose.value=true
   try{
     closeChoice.value=await api().close_preference((event?.target as HTMLSelectElement)?.value as CloseChoice)
     closeError.value=''
@@ -43,22 +38,9 @@ async function preference(event?:Event){
     if(event)(event.target as HTMLSelectElement).value=closeChoice.value
   }
 }
-const mode = ref('')
-const modeError = ref('')
-const updatingMode = ref(false)
 const storage = ref<{ sessions: number; versions: number }>()
 const loading = ref(false)
 
-async function approvalMode(event?: Event) {
-  const selector = event?.target as HTMLSelectElement | undefined
-  updatingMode.value = true
-  modeError.value = ''
-  try { mode.value = await api().approval_mode(selector?.value) }
-  catch {
-    modeError.value = selector ? '更改失败，审批方式未更新。' : '未能读取审批方式。'
-    if (selector) selector.value = mode.value
-  } finally { updatingMode.value = false }
-}
 const location = ref<StorageLocation>()
 const choosing = ref(false)
 const folder=ref<HTMLElement>()
@@ -98,37 +80,13 @@ function select(target: Tab) {
   if (target === 'data') void loadStorage()
   if (body.value) body.value.scrollTop = 0
 }
-function open(target: Tab = 'models') {
-  if (dialog.value?.open) {
-    select(target)
-    return
-  }
-  editor.value?.reset(props.profiles.active)
-  select(target)
-  if (!updatingMode.value) void approvalMode()
-  dialog.value?.showModal()
-}
-async function confirm(title: string, detail: string, action: string, accept: () => void) {
-  confirmation.value = { title, detail, action, accept }
-  await nextTick()
-  confirmDialog.value?.showModal()
-}
-function close() {
-  if (editor.value?.pending) return
-  if (editor.value?.dirty) {
-    void confirm('放弃尚未保存的更改？', '模型表单中的修改尚未保存。', '放弃更改', () => dialog.value?.close())
-  } else dialog.value?.close()
-}
-function resetEditor() {
-  if (!dialog.value?.open) editor.value?.reset(props.profiles.active)
-}
 defineExpose({ open })
 </script>
 
 <template>
   <button class="nav-link" id="model-settings" aria-label="设置" title="设置" @click="open()"><Settings :size="18" /><span>设置</span></button>
   <Teleport to="body">
-    <dialog ref="dialog" class="model-settings" aria-label="设置" @close="resetEditor" @cancel.prevent="close"
+    <dialog ref="dialog" class="model-settings" aria-label="设置" @cancel.prevent="close"
       @keydown.esc.stop @click.self="close">
       <div class="settings-frame">
         <nav class="tabs" aria-label="设置分类">
@@ -141,22 +99,11 @@ defineExpose({ open })
         <section class="pane" aria-labelledby="model-title">
           <header>
             <h2 id="model-title">{{ tabs.find(item => item.id === tab)?.title }}</h2>
-            <IconButton label="关闭设置" :disabled="editor?.pending" @click="close"><X :size="18" /></IconButton>
+            <IconButton label="关闭设置" @click="close"><X :size="18" /></IconButton>
           </header>
           <div class="contents" ref="body">
-            <ModelEditor ref="editor" v-show="tab === 'models'" :profiles="profiles"
-              @confirm="confirm" @changed="emit('changed', $event)" @diagnose="select('diagnostics')" />
             <div v-show="tab === 'general'" class="tab-content">
-              <label class="row">操作审批
-                <select id="approval-mode" :value="mode" :disabled="updatingMode || !mode" @change="approvalMode">
-                  <option value="" disabled>未读取</option>
-                  <option value="ask">始终询问</option><option value="review">帮我审批</option>
-                </select>
-              </label>
-              <p v-if="modeError" role="alert">{{ modeError }} <button class="outline" @click="approvalMode()">重试</button></p>
-              <p>“帮我审批”允许 AI 放行低风险操作。高风险或无法判断时仍会询问你。</p>
-              <p>读取 .env、删除生效策略仍需你批准。</p>
-              <label v-if="desktop()?.close_preference" class="row">关闭窗口时
+              <label v-if="canChooseClose" class="row">关闭窗口时
                 <select id="close-action" :value="closeChoice" @change="preference">
                   <option value="ask">每次询问</option>
                   <option value="tray">最小化到系统托盘</option>
@@ -188,10 +135,6 @@ defineExpose({ open })
                 <div class="row">粘贴截图<kbd>Ctrl + V</kbd></div>
               </details>
             </div>
-            <template v-if="tab==='memory'">
-              <MemoryLibrary/>
-              <MemorySettings/>
-            </template>
             <div v-show="tab === 'data'" class="tab-content">
               <template v-if="storage">
                 <div class="row">本地会话<strong>{{ storage.sessions }}</strong></div>
@@ -217,20 +160,9 @@ defineExpose({ open })
               <p>删除对话后，文档引用的原始消息和附件仍会保留。</p>
 
             </div>
-            <BridgeProbe v-show="tab === 'diagnostics'" :profile="active" :editing="!!editor?.pending" @configure="select('models')" />
           </div>
         </section>
       </div>
-    </dialog>
-    <dialog class="confirm-settings" ref="confirmDialog" aria-labelledby="settings-confirm-title" @keydown.esc.stop @close="confirmation = undefined">
-      <template v-if="confirmation">
-        <h2 id="settings-confirm-title">{{ confirmation.title }}</h2>
-        <p>{{ confirmation.detail }}</p>
-        <div>
-          <button class="outline" autofocus @click="confirmDialog?.close()">取消</button>
-          <button class="primary" @click="confirmation.accept(); confirmDialog?.close()">{{ confirmation.action }}</button>
-        </div>
-      </template>
     </dialog>
   </Teleport>
 </template>
@@ -251,7 +183,7 @@ defineExpose({ open })
 <style scoped>
 .model-settings { width: min(810px, 94vw); height: min(618px, 90dvh); padding: 0; overflow: hidden }
 .settings-frame { height: 100%; display: grid; grid-template-columns: 196px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) }
-.settings-frame h2, .confirm-settings h2 { font-size: 19px; font-weight: 600; margin: 0; line-height: 1.4 }
+.settings-frame h2 { font-size: 19px; font-weight: 600; margin: 0; line-height: 1.4 }
 .tabs { padding: 26px 13px; overflow: auto; background: var(--sidebar); display: flex; flex-direction: column; gap: 5px }
 .tabs .compact { display:none }
 .tabs h2 { margin: 0 11px 18px }
@@ -265,7 +197,7 @@ defineExpose({ open })
 .contents > div { animation: reveal 170ms ease-out }
 @keyframes reveal { from { opacity: 0; transform: translateY(3px) } }
 .pane h3 { margin: 26px 0 6px; font-size: 15px; font-weight: 600 }
-.pane p, .confirm-settings p { color: var(--muted); font-size: 13px; line-height: 1.75; margin: 9px 0; overflow-wrap: anywhere }
+.pane p { color: var(--muted); font-size: 13px; line-height: 1.75; margin: 9px 0; overflow-wrap: anywhere }
 .pane [role=alert] { color: var(--danger) }
 .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 13px 0; border-bottom: 1px solid var(--border) }
 kbd, .options { display: flex; padding: 3px; border-radius: 9px; background: var(--sidebar); font-size: 13px }
@@ -282,9 +214,6 @@ input.toggle { appearance: none; margin: 0; padding: 3px; cursor: pointer; borde
 .toggle::before { content: ''; display: block; border-radius: 50%; width: 16px; height: 16px; transition: transform 160ms; background: white }
 input.toggle:checked { background: var(--accent) }
 .toggle:checked::before { transform: translateX(16px) }
-.confirm-settings { width: min(390px, 94vw); padding: 24px; overflow-wrap: anywhere }
-.confirm-settings > div { margin-top: 20px; display: flex; gap: 10px; justify-content: flex-end }
-.confirm-settings .primary { background: var(--danger) }
 @media (max-width: 720px) {
   .settings-frame { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) }
   .tabs { flex-direction: row; padding: 8px; flex-wrap: wrap; gap: 2px }

@@ -60,7 +60,7 @@ def bounded(items, budget):
     return selected
 
 
-def sections(memory, current):
+def sections(memory, current, disabled=()):
     profile, core, topics = memory.snapshot()
     strategy = {"状态": "暂无策略。用户想建立时询问整理已有方法还是从零建立。"}
     if current["content"].strip():
@@ -75,7 +75,7 @@ def sections(memory, current):
         "IDENTITY": STATIC["IDENTITY"],
         "BEHAVIOR": STATIC["BEHAVIOR"],
         "MEMORY_POLICY": STATIC["MEMORY_POLICY"],
-        "SKILLS_INDEX": "\n".join(f"{key} {body.splitlines()[0]}" for key, body in SKILLS.items()),
+        "SKILLS_INDEX": "\n".join(f"{key} {body.splitlines()[0]}" for key, body in SKILLS.items() if key not in disabled),
         "USER": encode(bounded(profile, 180)),
         "MEMORY": encode(dict(确认偏好=bounded(core, 400), 可查询主题=topics)),
         "STRATEGY_INDEX": encode(strategy),
@@ -85,7 +85,7 @@ def sections(memory, current):
 def discover(agent, name, args):
     if name == "load_skill":
         skill = args["skill"]
-        agent.enabled.update(GROUPS[skill])
+        agent.enabled.update(set(GROUPS[skill]).difference(agent.preferences.disabled_tools))
         detail = SKILLS[skill]
         if skill in {"trade-journal", "strategy-management", "trade-review"}:
             detail += "\n" + sources(agent)
@@ -95,6 +95,7 @@ def discover(agent, name, args):
         return sources(agent)
     tools = {"journal": ["trade_journal", "show"], "files": ["write", "edit", "delete"],
              "memory": ["memory"], "strategy": ["restore_strategy"], "display": ["show"]}[group]
+    tools = [tool for tool in tools if tool not in agent.preferences.disabled_tools]
     agent.enabled.update(tools)
     return encode(dict(enabled=tools))
 

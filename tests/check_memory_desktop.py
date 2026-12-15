@@ -73,8 +73,8 @@ def check(root, server):
         t.click('.strategy header button')
         t.send("观察箱体")
         t.wait("statusOfReply()==='complete'")
-        t.click("#model-settings")
-        t.click("[data-tab=memory]")
+        t.click("#agent-hub")
+        t.click("[data-region=memory]")
         t.wait("!!document.querySelector('.memory-options input:not(:disabled)')")
         t.click(".memory-options input")
         t.wait("document.querySelector('.memory-options input').checked")
@@ -88,7 +88,8 @@ def check(root, server):
         assert len(global_attempts) == 3 and global_attempts[1] == global_attempts[2]
         assert sum(n["body"] == "观察箱体" for n in bridge._memory.notes()) == 1
         t.key("Escape", 27)
-        t.wait("!document.querySelector('.model-settings[open]')")
+        t.click(".hub-close")
+        t.wait("!document.querySelector('.agent-hub[open]')")
         args = dict(operation="create",symbol="BTC",unit="USDT",pnl=42,day="2026-01-01")
         result = journal.execute(args,journal.plan(args,t.js("current()"),str(uuid4()),set()))
         for view, expected in [("trades","BTC"), ("statistics","42"), ("strategy","再记录")]:

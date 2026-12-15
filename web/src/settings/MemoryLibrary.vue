@@ -119,7 +119,7 @@ async function rewrite(){
   </button>
   <Teleport to="body">
     <dialog ref="dialog" class="library" aria-labelledby="memory-title" @cancel.prevent="close"
-      @keydown.esc.stop @keydown.ctrl.s.prevent="save">
+      @keydown.esc.stop.prevent="close" @keydown.ctrl.s.prevent="save">
       <header>
         <h2 id="memory-title">记忆摘要</h2>
         <small v-if="current?.updated&&!dirty">{{new Date(current.updated).toLocaleString()}} 更新</small>

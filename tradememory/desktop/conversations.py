@@ -173,6 +173,17 @@ class Conversations:
 
 
 class SampleConversations(Conversations):
+    def agent_preferences(self, patch=None):
+        from ..agent.capabilities import AgentSettings
+        with self._lock:
+            return AgentSettings(self._store.directory.parent).update(patch)
+
+    def inspect_mcp(self, endpoint):
+        return {"error": "示例模式不连接 MCP 服务。"}
+
+    def dictate_once(self):
+        return {"error": "示例模式不使用麦克风。"}
+
     def storage_location(self):
         return dict(root=str(self._store.directory.parent), enabled=False, pending="", notice="示例模式")
 

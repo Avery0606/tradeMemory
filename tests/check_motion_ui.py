@@ -108,8 +108,8 @@ def verify(p):
     p.wait_for_selector('.reply[data-status=complete]')
     assert p.evaluate("plays.filter(x=>x[0]==='message-source'&&x[1]===180).length") == 1
     assert p.evaluate("plays.filter(x=>x[0]==='reply-text markdown').length") == 1
-    p.click("#model-settings")
-    p.click("[data-tab=memory]")
+    p.click("#agent-hub")
+    p.click("[data-region=memory]")
     p.click(".memory-options .primary")
     p.wait_for_selector(".papers.open")
     assert "/" not in p.inner_text(".memory-options [role=status]")
@@ -122,6 +122,7 @@ def verify(p):
     assert p.evaluate("plays.filter(x=>x[1]===160&&x[0]===null).length") == 1
     p.wait_for_timeout(450)
     p.keyboard.press("Escape")
+    p.click(".hub-close")
     p.get_by_role("button", name="可观测平台").click()
     p.get_by_role("button", name="首字延迟 P50", exact=False).click()
     p.wait_for_selector(".contributor")

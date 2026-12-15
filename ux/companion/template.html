@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>神经中枢 · TradeMemory</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#edf5ff;font:14px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif;background:#03060b;color-scheme:dark}
+button,select,textarea{font:inherit;color:inherit}
+button{border:none;background:none;cursor:pointer;padding:0;transition:.24s}
+button:hover,.hot{color:#8ae3ff;transform:translateY(-2px)}
+button:active{transform:scale(.97)}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between}
+header{height:80px;padding:0 4vw;position:relative;z-index:2}
+header b{font-size:18px;letter-spacing:-.6px}
+header img{vertical-align:middle;width:31px;margin-right:8px;filter:grayscale(1) brightness(3)}
+small,p,footer{color:#9eafbf;font-size:13px;font-weight:400}
+header small{margin-left:18px;padding-left:18px;border-left:1px solid #49515c;letter-spacing:2px}
+main{position:relative;height:100dvh;min-height:580px;overflow:hidden;background:radial-gradient(ellipse at 50% 49%,#123145 0%,#091424 33%,#050a12 56%,#030509 86%)}
+.chamber,.plane,.chamber:after{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.chamber{overflow:hidden;transition:opacity .7s}
+.plane{transition:translate 1.1s cubic-bezier(.15,.55,.2,1),opacity .7s}
+.plane0{filter:blur(4px);transform:scale(1.035)}
+.plane1{filter:blur(1.3px);transform:scale(1.018)}
+.plane2{filter:blur(9px);transform:scale(1.08);opacity:.74}
+.chamber:after{content:"";background:radial-gradient(ellipse at 50% 46%,transparent 17%,#01061066 58%,#01040ae6 96%),linear-gradient(#01061088,transparent 24%,transparent 74%,#01061099)}
+.edit .chamber{opacity:.42}
+.mini .chamber{opacity:.16}
+.edit canvas{cursor:default!important;mask-image:radial-gradient(ellipse,#000 47%,transparent 71%)}
+.label{text-shadow:0 2px 6px #000,0 0 20px #000}
+.label:hover em,.hot em{color:#ffcb98}
+.label:hover small,.hot small{color:white}
+aside{animation:appear .38s ease-out}
+@keyframes appear{from{opacity:0;translate:18px 0}}
+#intro{text-align:center;position:absolute;top:4.5%;width:100%;pointer-events:none}
+h1{font-size:23px;letter-spacing:.3em;text-indent:.3em;font-weight:500;margin:0}
+#intro p,.label em{font:11px/1.6 Consolas,monospace;text-transform:uppercase;letter-spacing:.26em;color:#99cbe4}
+p{margin:4px 0}
+#stage{position:absolute;height:min(78dvh,57vw,950px);aspect-ratio:1.55;left:50%;top:52%;transform:translate(-50%,-50%);transition:left .45s,top .45s,height .45s;touch-action:none}
+canvas,svg{position:absolute;inset:0;width:100%;height:100%}
+#poster{position:absolute;inset:0;width:100%;height:100%;margin:0;object-fit:cover;cursor:grab;mask-image:radial-gradient(ellipse,#000 63%,transparent 75%)}
+#poster:active{cursor:grabbing}
+#stage.live #poster,#stage:not(.live) canvas{visibility:hidden}
+.edit #poster{cursor:default}
+canvas{mask-image:radial-gradient(ellipse,#000 63%,transparent 75%)}
+svg{pointer-events:none;overflow:visible}
+svg g,svg path,svg circle{transition:opacity .32s,stroke .32s,fill .32s,r .32s}
+svg:has(.lit) g:not(.lit){opacity:.22}
+svg .lit path{stroke:#ffd3a3;stroke-width:1.3}
+svg .lit circle{fill:#fff6dd;stroke:#ffb25788;r:6px;filter:drop-shadow(0 0 7px #ff9a42)}
+path{fill:none;stroke:#9bcae5aa;stroke-width:.8}
+circle{fill:#fff;stroke:#73daff66;stroke-width:6;paint-order:stroke;filter:drop-shadow(0 0 5px #46bfff)}
+.label{position:absolute;top:var(--y);translate:0 -50%;width:18%;font-size:clamp(16px,1.35vw,22px);font-weight:500;letter-spacing:.04em}
+.label.left{right:86%;text-align:right}
+.label.right{left:86%;text-align:left}
+.label em,.label small{display:block;letter-spacing:.05em}
+.label em{letter-spacing:.18em;margin-bottom:4px}
+.label small{margin-top:4px}
+footer{position:absolute;bottom:3.5%;width:100%;justify-content:center;gap:22px}
+.pill,select{background:#101b266e;border:1px solid #344250;padding:8px 16px;border-radius:6px}
+select{background:#0d1927}
+aside{position:absolute;right:5%;top:50%;transform:translateY(-50%);width:min(410px,40%);background:linear-gradient(135deg,#102032ee,#070d16);padding:28px;border:1px solid #34485c;border-radius:16px;box-shadow:0 22px 60px #0004;max-height:76%;overflow:auto}
+h2{font-size:22px;font-weight:500;margin:0}
+aside .row{padding:15px 0;gap:10px}
+aside .row:first-child{padding-top:0}
+aside .row+ .row{border-top:1px solid #253342}
+textarea{width:100%;resize:vertical;min-height:160px;margin:16px 0 4px;background:#060f19;border:1px solid #33475e;padding:14px;border-radius:8px}
+input{accent-color:#90e1ff;width:19px;height:19px}
+.primary{background:#abe5fe;color:#031526;border-radius:6px;padding:8px 20px}
+.primary:hover{color:#031526;background:#fff}
+.edit #stage{left:28%;height:min(75dvh,61vw,820px);width:56%}
+.edit .label,.edit svg,.mini .label,.mini svg,.mini footer,.mini #intro,.mini #back,.edit footer,.edit #intro{display:none}
+svg{transition:opacity .3s}
+.turned svg{opacity:0}
+.plane1{animation:drift 18s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translateY(-.8%) scale(1.035);opacity:.78}}
+.mini #stage{height:132px;left:50%;top:calc(50% - 93px);pointer-events:none}
+#entry{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:18px;padding-top:100px}
+#entry button{padding-top:155px;margin-top:-155px;font-size:16px;letter-spacing:3px}
+#entry div{width:min(650px,90vw);border:1px solid #30475b;background:#0a1320;border-radius:18px;padding:20px;color:#99afc5;height:120px}
+[hidden]{display:none!important}
+@media(max-width:900px){
+#intro{top:12%}
+#stage{height:min(57vw,64dvh)}
+.label{width:21%;font-size:15px}
+.label small{font-size:11px}
+aside{width:94%;right:3%;top:41%;max-height:57%;transform:none;padding:18px}
+.edit #stage{left:50%;top:25%;height:32%;width:98%}
+header{height:56px}
+header b{font-size:15px}
+header small{display:none}
+}
+@media(max-width:650px){
+#stage{height:min(78vw,61dvh);width:100%}
+.label{width:33%;text-align:center!important;top:var(--mobile);font-size:13px}
+.label.left,.label.right{left:var(--col);right:auto}
+svg{display:none}
+.label em{display:none}
+footer{gap:9px;font-size:12px}
+}
+@media(max-height:700px){#intro{top:8%}h1{font-size:18px}footer{bottom:2%}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<main>
+<header><b><img src="../../docs/media/icon.png" alt="">TradeMemory<small>交互预览</small></b><button id="back" class="pill">收起中枢</button></header>
+<div id="intro"><h1>神经中枢</h1><p>Neural Cortex</p></div>
+<section id="entry" hidden><button>神经中枢　›</button><div>今天想复盘什么？</div></section>
+<div id="stage"><img id="poster" src="view-00.webp" alt="神经中枢" draggable="false"><svg viewBox="0 0 930 600"></svg></div>
+<footer>拖动旋转 · 点击脑区调整<button id="front" class="pill">↺ 回到正面</button></footer>
+<aside hidden></aside>
+</main>
+<script id="views" type="application/json">[]</script>
+<script type="module" src="app.js"></script>
+</html>
+

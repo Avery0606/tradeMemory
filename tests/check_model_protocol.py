@@ -199,8 +199,9 @@ def settings_window(root, url, phase):
     def verify():
         t = DesktopCheck(window, root)
         t.setup()
-        t.click("#model-settings")
-        t.wait("document.querySelector('.model-settings').open")
+        t.click("#agent-hub")
+        t.wait("document.querySelector('.agent-hub').open")
+        t.click("[data-region=model]")
 
         def edit(selector, value):
             t.js(f"""const e=document.querySelector({json.dumps(selector)});
@@ -209,16 +210,16 @@ def settings_window(root, url, phase):
         if phase == "save":
             edit("#model-url", "invalid address")
             edit("#model-name", "fixture")
-            t.click(".model-settings form button")
-            t.wait("document.querySelector('.model-settings [role=status]').textContent.includes('Base URL')")
+            t.click(".agent-hub form button")
+            t.wait("document.querySelector('.agent-hub [role=status]').textContent.includes('Base URL')")
             edit("#model-url", url)
             edit("#model-name", "")
-            t.click(".model-settings form button")
+            t.click(".agent-hub form button")
             t.wait("!document.querySelector('#model-name').validity.valid")
             edit("#model-name", "fixture")
             edit("#model-key", "fixture-only")
-            t.click(".model-settings form button")
-            t.wait("document.querySelector('.model-settings [role=status]').textContent === '已保存'")
+            t.click(".agent-hub form button")
+            t.wait("document.querySelector('.agent-hub [role=status]').textContent === '已保存'")
         else:
             assert t.js("document.querySelector('#model-url').value") == url
             assert t.js("document.querySelector('#model-name').value") == "fixture"
@@ -229,7 +230,7 @@ def settings_window(root, url, phase):
             t.click('[data-probe="image"]')
             t.wait("document.querySelector('[data-result=image]').textContent.includes('400')")
             assert t.js("document.querySelector('[data-result=text]').textContent.trim()") == "验证通过"
-            t.click(".model-settings header button")
+            t.click(".hub-close")
             t.send("test action")
             t.wait("statusOfReply()==='complete'")
             t.wait("document.querySelector('.actions').textContent.includes('失败') && document.querySelector('.actions').textContent.includes('未知工具')")

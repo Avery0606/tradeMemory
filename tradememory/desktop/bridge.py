@@ -8,8 +8,10 @@ from ..models.client import ModelError, generate, history, probe, public_error, 
 from ..agent.close_review import close_trade
 from ..agent.judgments import assess, compare, route, visual_recall
 from ..agent.file_agent import FileAgent
+from ..agent.capabilities import AgentSettings, Preferences
+from ..agent import mcp
 from ..journal import Journal
-from ..workspace.files import WorkspaceFiles, SOURCE
+from ..workspace.files import WorkspaceFiles, SOURCE, FileError
 from ..workspace.memory import Memory
 from ..models.settings import ModelSettings
 from ..workspace.sessions import SessionStore
@@ -22,6 +24,7 @@ class DesktopBridge(WindowApi, MemoryApi, Conversations):
         super().__init__(store)
         self._location = location
         self._settings = ModelSettings(store.directory.parent, location.original if location else None)
+        self._agent_settings = AgentSettings(store.directory.parent)
         self._workers = {}
         self._runs = {}
         self._pending = {}
@@ -30,6 +33,43 @@ class DesktopBridge(WindowApi, MemoryApi, Conversations):
         self._journal = Journal(store, self._materials)
         self._memory = Memory(self._files)
         self._archive = Archive(self)
+
+    def agent_preferences(self, patch=None):
+        try:
+            with self._lock:
+                return self._agent_settings.update(patch)
+        except (ValueError, OSError):
+            return {"error": "无法读取或保存中枢配置，请检查工作区和选项。"}
+
+    def inspect_mcp(self, endpoint):
+        try:
+            url = Preferences(mcp=endpoint).mcp
+            if not url:
+                raise ValueError()
+            return {"tools": [row["name"] for row in asyncio.run(mcp.request(url))]}
+        except (ValueError, FileError):
+            return {"error": "无法读取工具。请检查本机 MCP 服务和地址，使用 http://127.0.0.1:端口/mcp。"}
+
+    def dictate_once(self):
+        if not self._agent_settings.read().dictate:
+            return {"error": "请先在感知输入中开启语音输入。"}
+        try:
+            import clr
+            clr.AddReference("System.Speech, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35")
+            from System import TimeSpan
+            from System.Speech.Recognition import DictationGrammar, SpeechRecognitionEngine
+            engine = SpeechRecognitionEngine()
+            try:
+                engine.LoadGrammar(DictationGrammar())
+                engine.SetInputToDefaultAudioDevice()
+                result = engine.Recognize(TimeSpan.FromSeconds(8))
+                if result and result.Text:
+                    return {"text": str(result.Text)}
+                return {"error": "没有识别到语音，请重试。"}
+            finally:
+                engine.Dispose()
+        except Exception:
+            return {"error": "无法启动 Windows 听写，请检查麦克风权限和已安装的语音识别语言。"}
 
     def storage_location(self):
         loc = self._location
@@ -319,8 +359,13 @@ class DesktopBridge(WindowApi, MemoryApi, Conversations):
             user = turns[index]["user"]
             agent = FileAgent(self, session, user, reply, config, turns)
             mode, prior, images = route(user, turns[:index])
-            if mode == "assess" or not mode and not user.get("trade") and not any(
-                    term in user["text"] for term in ("记一单", "记单", "记录这笔", "复盘库", "导入", "归档")):
+            required = {"close":"trade-review", "assess":"chart-analysis", "compare":"case-retrieval"}
+            if required.get(mode) in agent.preferences.disabled_skills:
+                raise ModelError("该技能已停用，请在 Agent 中枢的技能页启用后重试。")
+            if not agent.preferences.visual and (images or any(f["kind"]=="image" for f in user["attachments"])):
+                raise ModelError("对话截图识别已关闭，请在 Agent 中枢的感知输入中开启后重试。")
+            if agent.preferences.visual and "chart-analysis" not in agent.preferences.disabled_skills and (mode == "assess" or not mode and not user.get("trade") and not any(
+                    term in user["text"] for term in ("记一单", "记单", "记录这笔", "复盘库", "导入", "归档"))):
                 agent.visual = await visual_recall(agent, images or [
                     f["id"] for f in user["attachments"] if f["kind"] == "image"
                 ], emit)

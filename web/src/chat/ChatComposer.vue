@@ -2,7 +2,9 @@
 import { play } from '../ui/motion'
 import { canSend, type SessionView } from './useConversations'
 import {computed, nextTick, onMounted, onUnmounted, ref, watch} from 'vue'
-import {ArrowUp,Paperclip,Square,X} from 'lucide-vue-next'
+import {ArrowUp,Mic,Paperclip,Square,X} from 'lucide-vue-next'
+import {api} from '../bridge'
+import {preferences,speechError} from '../settings/agentState'
 import type {Material,Profiles} from '../bridge'
 import IconButton from '../ui/IconButton.vue'
 import MaterialCard from '../materials/MaterialCard.vue'
@@ -12,6 +14,19 @@ const emit=defineEmits<{send:[];stop:[];import:[files:File[],session:string];ope
 const picker=ref<HTMLInputElement>()
 const draft=ref<HTMLTextAreaElement>()
 const disabled=computed(()=>props.switching||!canSend(props.view))
+const listening=ref(false)
+async function dictate(){
+  const state=props.view,id=props.active
+  if(listening.value||!state)return
+  listening.value=true
+  try{
+    const response=await api().dictate_once()
+    if(id!==props.active||state!==props.view||!preferences.value?.dictate)return
+    if('error' in response)state.importErrors.push(response.error)
+    else {state.draft+=response.text;focus()}
+  }catch{state.importErrors.push('听写失败，请检查桌面连接。')}
+  finally{listening.value=false}
+}
 let session=''
 let composing=false
 function pick(){
@@ -73,6 +88,8 @@ defineExpose({focus,resize})
       <IconButton label="关闭提示" @click="view.importErrors=[]"><X/></IconButton>
     </div>
     <small v-if="view?.importing" role="status">正在导入附件…</small>
+    <small v-if="listening" role="status">正在听写一句话…</small>
+    <small v-if="preferences?.speak&&speechError" role="alert">{{speechError}}</small>
     <textarea v-if="view" :key="active" id="draft" ref="draft" v-model="view.draft" rows="1" aria-label="消息"
       :placeholder="running?'可先写下一条消息…':'粘贴截图，或描述交易…'" @keydown="onKey"
       @compositionstart="composing=true" @compositionend="composing=false"/>
@@ -80,6 +97,7 @@ defineExpose({focus,resize})
     <div class="compose-tools">
       <input ref="picker" hidden type="file" multiple accept=".png,.jpg,.jpeg,.txt,.md" @change="picked">
       <IconButton label="添加附件" :disabled="!view" @click="pick"><Paperclip/></IconButton>
+      <IconButton v-if="preferences?.dictate" label="语音输入" :disabled="!view||listening" @click="dictate"><Mic/></IconButton>
       <div v-if="models" class="model-controls" role="group" aria-label="对话模型与思考强度">
         <ModelSelector :profiles="profiles" :switching="switching" @select="(...args)=>emit('select',...args)" @manage="emit('manage')"/>
       </div>

@@ -88,7 +88,24 @@ export type CloseChoice = 'ask'|'exit'|'tray'
 export interface MemoryDocument {
   name:string; body:string; updated:string; version:string
 }
+export interface AgentPreferences {
+  visual:boolean
+  dictate:boolean
+  speak:boolean
+  style:'default'|'brief'|'detail'|'ask'
+  mcp:string
+  disabled_skills:string[]
+  disabled_tools:string[]
+}
+export interface AgentCatalog {
+  values:AgentPreferences
+  skills:Record<string,string>
+  tools:Record<string,string>
+}
 interface Api {
+  agent_preferences(patch?:Partial<AgentPreferences>):Promise<AgentCatalog|{error:string}>
+  inspect_mcp(endpoint:string):Promise<{tools:string[]}|{error:string}>
+  dictate_once():Promise<{text:string}|{error:string}>
   is_maximized():Promise<boolean>
   window_action(action:string):Promise<void>
   close_preference(choice?:CloseChoice):Promise<CloseChoice>

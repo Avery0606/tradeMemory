@@ -15,6 +15,7 @@ import IconButton from './ui/IconButton.vue'
 import {ArrowDown,PanelLeftOpen,X,ArrowLeft,TextCursorInput} from 'lucide-vue-next'
 import RunRecords from './observability/RunRecords.vue'
 import ModelSettings from './settings/ModelSettings.vue'
+import AgentHub from './settings/AgentHub.vue'
 import MaterialCard from './materials/MaterialCard.vue'
 import MaterialViewer from './materials/MaterialViewer.vue'
 import { useConversations } from './chat/useConversations'
@@ -24,6 +25,7 @@ const hasModelSettings = computed(() => ready.value && typeof desktop()?.model_s
 const profiles = ref<Profiles>({ active:'', profiles:[] })
 const records = ref<InstanceType<typeof RunRecords>>()
 const settings=ref<InstanceType<typeof ModelSettings>>()
+const hub=ref<InstanceType<typeof AgentHub>>()
 const composer=ref<InstanceType<typeof ChatComposer>>()
 const sidebar=ref<InstanceType<typeof Sidebar>>()
 const strategy=ref(false)
@@ -116,15 +118,20 @@ watch(hasModelSettings, async enabled => {
   try { profiles.value = await api().model_profiles() }
   catch { error.value = '读取模型配置失败' }
 }, {immediate:true})
-async function chooseProfile(id:string, effort?:string, protocol?:string){
-  if(switching.value)return
+async function selectProfile(id:string, effort?:string, protocol?:string){
+  if(switching.value)return '正在切换模型，请稍后重试。'
   switching.value=true
   try{
     const result=await api().update_profile('select',{id,...effort && {effort},...protocol && {protocol}})
-    if('error' in result) error.value=result.error
-    else profiles.value=result
-  }catch{error.value='切换模型配置失败'}
+    if('error' in result)return result.error
+    profiles.value=result
+    return ''
+  }catch{return '切换模型配置失败'}
   finally{switching.value=false}
+}
+async function chooseProfile(id:string, effort?:string, protocol?:string){
+  const message=await selectProfile(id,effort,protocol)
+  if(message)error.value=message
 }
 const viewer = ref<InstanceType<typeof MaterialViewer>>()
 const historyDialog = ref<HTMLDialogElement>()
@@ -311,7 +318,10 @@ onUnmounted(()=>{
     <WindowControls/>
     <Sidebar ref="sidebar" :sessions="summaries" :current="active" :views="views" :ready="ready" :show-brand="visible&&(!!view?.turns.length||platform||journal||strategy)" :platform="platform"
       :journal="journal" :strategy="strategy" @strategy="openStrategy" @library="openLibrary()" @create="startChat('chat')" @choose="locate" @edit="editSession" @remove="previewDelete" @toggle="visible=false" @observe="strategy=false;journal=false;platform=true;if(narrow.matches)visible=false">
-      <ModelSettings ref="settings" :profiles="profiles" @changed="profiles=$event" @documents="showVersions()"/>
+      <template #agent>
+        <AgentHub ref="hub" :select-profile="selectProfile" :profiles="profiles" :switching="switching" @changed="profiles=$event"/>
+      </template>
+      <ModelSettings ref="settings" @documents="showVersions()"/>
     </Sidebar>
     <Strategy v-if="strategy" @back="strategy=false" @source="source" @trade="openLibrary" @version="showVersions"
       @start="guide('请一次问我一个问题，帮我整理现有交易方法，建立我的交易策略。')">
@@ -351,7 +361,7 @@ onUnmounted(()=>{
         <IconButton v-if="away&&!dragging" class="jump" label="回到最新消息" @click="bottom"><ArrowDown/></IconButton>
         <ChatComposer ref="composer" :view="view" :active="active" :profiles="profiles" :running="!!running" :switching="switching" :models="hasModelSettings"
           @send="send" @stop="running&&control(running,'stop')" @import="importFiles" @open="(f,e)=>viewer?.open(f,e,f.line,view.attachments)"
-          @select="chooseProfile" @manage="settings?.open()"/>
+          @select="chooseProfile" @manage="hub?.open('model')"/>
         <input ref="guideFiles" hidden type="file" multiple accept=".md,.txt,.png,.jpg,.jpeg" @change="guidedImport">
         <label v-if="ready&&!hasModelSettings" class="simulate"><input v-model="failNext" type="checkbox">模拟下一次请求失败</label>
       </div>

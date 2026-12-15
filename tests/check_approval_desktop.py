@@ -37,10 +37,13 @@ def check(root, server):
         t = DesktopCheck(window,root)
         t.setup()
         for mode in ("ask","review"):
-            t.click("#model-settings")
-            t.wait("document.querySelector('.model-settings').open")
+            t.click("#agent-hub")
+            t.wait("document.querySelector('.agent-hub').open")
+            t.click("[data-region=tools]")
+            t.wait("!!document.querySelector('#approval-mode:enabled')")
             t.js("const e=document.querySelector('#approval-mode');e.value=" + json.dumps(mode) + ";e.dispatchEvent(new Event('change'))")
-            t.click(".model-settings header button")
+            t.wait("!!document.querySelector('#approval-mode:enabled')")
+            t.click(".hub-close")
             assert bridge.approval_mode() == mode
             args = dict(path=main,content="R-01 只交易确认信号 " + mode)
             bridge._files.execute("write",args,bridge._files.plan("write",args),str(uuid4()))

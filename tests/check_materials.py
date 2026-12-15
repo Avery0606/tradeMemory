@@ -102,7 +102,7 @@ class MaterialCheck(DesktopCheck):
         print("026 removable clipboard image; plain text paste remains in the editor")
 
         uid = self.js("document.querySelector('.draft-files .material-card').dataset.material")
-        self.js("document.querySelector('#diagnostics').open=true")
+        self.wait("!!document.querySelector('.simulate input')")
         self.click(".simulate input")
         self.click(".send")
         self.wait("statusOfReply() === 'failed'")
